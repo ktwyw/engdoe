@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: "If you use engdoe in your work, please cite it as below."
+title: "engdoe: regression analysis from scratch, in Python"
+type: software
+authors:
+  - family-names: Wang
+    given-names: Yanwei
+    email: wangyanwei@gmail.com
+    orcid: "https://orcid.org/0000-0002-8488-9833"
+    website: "https://github.com/ktwyw"
+version: 0.1.0
+date-released: "2026-10-04"
+license: MIT
+repository-code: "https://github.com/ktwyw/engdoe"
+keywords:
+  - design of experiments
+  - factorial designs
+  - response surface methodology
+  - optimal design
+  - mixture experiments
+  - ANOVA
+  - robust design
+  - space-filling designs
+  - engineering education
+abstract: >-
+  A from-scratch, validated NumPy implementation of the design and analysis of experiments: factorial and
+  fractional designs with aliasing and Lenth's method, screening designs, response-surface designs with
+  canonical and ridge analysis, optimal designs by coordinate exchange, mixture designs, blocking and
+  split plots, ANOVA with random and mixed effects, multiple comparisons, power, robust parameter design,
+  sequential strategies and space-filling designs, with course data and a 20-notebook course with worked
+  solutions.
