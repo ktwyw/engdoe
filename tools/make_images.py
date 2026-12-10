@@ -11,7 +11,7 @@ import numpy as np  # noqa: E402
 from matplotlib.animation import FuncAnimation, PillowWriter  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from engdoe import factorial, linmod, models, mixture, rsm, sequential, spacefilling  # noqa: E402
+from engdoe import factorial, linmod, mixture, models, rsm, sequential, spacefilling  # noqa: E402
 
 OUT = Path(__file__).resolve().parents[1] / "docs" / "images"
 OUT.mkdir(parents=True, exist_ok=True)
