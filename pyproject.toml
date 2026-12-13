@@ -4,17 +4,27 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "engdoe"
-version = "0.1.0"
-description = "Design of experiments from scratch: factorial and fractional designs, screening, response surfaces, optimal and mixture designs, blocking and split plots, ANOVA with expected mean squares, power, robust design, sequential strategies and space-filling designs, validated against the classical textbook analyses, and taught in a 20-notebook course."
+version = "1.0.0"
+description = "Design of Experiments from scratch in pure NumPy: factorial and fractional designs, Lenth and Box-Meyer inference, screening, response surfaces, ridge analysis, optimal and mixture designs, split-plot and mixed-effects ANOVA, Taguchi and combined-array robust design, power, and Sobol/LHS computer experiments, with 206 validation checks and 40 executed Jupyter notebooks."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "DATA_LICENSE.md"]
 authors = [{ name = "Yanwei Wang", email = "wangyanwei@gmail.com" }]
-keywords = ["design of experiments", "factorial design", "response surface", "optimal design", "ANOVA", "mixture design",
-            "Taguchi", "Latin hypercube", "statistics", "education"]
+keywords = [
+    "design of experiments",
+    "factorial design",
+    "fractional factorial",
+    "response surface methodology",
+    "optimal design",
+    "ANOVA",
+    "mixture design",
+    "split-plot",
+    "Latin hypercube",
+    "learning by computing",
+]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Science/Research",
     "Intended Audience :: Education",
     "Operating System :: OS Independent",
@@ -31,11 +41,26 @@ classifiers = [
 dependencies = ["numpy>=1.24"]
 
 [project.optional-dependencies]
-notebooks = ["scipy>=1.11", "matplotlib>=3.7", "pandas>=1.5", "jupyterlab>=4"]
-dev = ["scipy>=1.11", "statsmodels>=0.14", "scikit-learn>=1.3", "pytest>=7", "ruff>=0.5", "matplotlib>=3.7", "pandas>=1.5", "nbformat>=5", "nbclient>=0.9", "ipykernel>=6"]
+notebooks = ["scipy>=1.11", "matplotlib>=3.7", "cycler>=0.11", "pandas>=1.5", "jupyterlab>=4"]
+book = ["jupyter-book>=2.0"]
+dev = [
+    "scipy>=1.11",
+    "statsmodels>=0.14",
+    "scikit-learn>=1.3",
+    "pytest>=7",
+    "ruff>=0.5",
+    "matplotlib>=3.7",
+    "cycler>=0.11",
+    "pandas>=1.5",
+    "nbformat>=5",
+    "nbclient>=0.9",
+    "ipykernel>=6",
+]
 
 [project.urls]
-Homepage = "https://github.com/ktwyw/engdoe"
+Homepage = "https://ktwyw.github.io/engdoe/"
+Documentation = "https://ktwyw.github.io/engdoe/"
+Repository = "https://github.com/ktwyw/engdoe"
 Issues = "https://github.com/ktwyw/engdoe/issues"
 Validation = "https://github.com/ktwyw/engdoe/blob/main/docs/VALIDATION.md"
 
@@ -48,11 +73,15 @@ engdoe = ["data/*.csv"]
 [tool.pytest.ini_options]
 testpaths = ["tests", "src/engdoe"]
 addopts = "--doctest-modules"
-filterwarnings = ["error::FutureWarning", "error::DeprecationWarning:engdoe.*", "error::RuntimeWarning:engdoe.*"]
+filterwarnings = [
+    "error::FutureWarning",
+    "error::DeprecationWarning:engdoe.*",
+    "error::RuntimeWarning:engdoe.*",
+]
 
 [tool.ruff]
 line-length = 120
-extend-exclude = ["notebooks/*.ipynb", "solutions/*.ipynb"]
+extend-exclude = ["notebooks/*.ipynb", "solutions/*.ipynb", "_build", "build"]
 target-version = "py310"
 
 [tool.ruff.lint]
@@ -62,7 +91,7 @@ ignore = ["E731", "E402", "B905", "B007"]
 [tool.ruff.lint.per-file-ignores]
 "docs/*" = ["E501"]
 "tools/*" = ["E501", "E702"]
-"notebooks/*.py" = ["E501", "E702", "W291"]
-"solutions/*.py" = ["E501", "E702", "W291"]
+"lessons/*.py" = ["E501", "E702", "W291", "F821", "F401", "B023", "I001"]
+"solution_lessons/*.py" = ["E501", "E702", "W291", "F821", "F401", "B023", "I001"]
 "tests/*" = ["E501"]
 "src/engdoe/datasets.py" = ["E501"]

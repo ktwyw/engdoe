@@ -1,12 +1,26 @@
-# Worked solutions
+# Worked-Solution Notebooks (`solutions/`)
 
-One executed notebook per course notebook, with a worked solution to every exercise (60 in all): code that
-computes the answer, followed by an explanation of what the result means - and, where the result was not the
-expected one (a saturated screen that mistakes an interaction for a main effect, a test with the wrong denominator, a stopping rule that noise defeats), why.
+Complete mathematical derivations, verified Python solutions (`assert`-checked), and diagnostic plots for all 60 `[Verify]`, `[Diagnose]`, and `[Extend]` exercises across Chapters `00`–`19`, generated deterministically from [`../solution_lessons/`](../solution_lessons/).
 
-The solutions are generated from `build_solutions.py`, which takes the exercise texts from the course builder
-so that they never drift apart: `python solutions/build_solutions.py` rebuilds and executes them all; pass
-notebook numbers to rebuild only some.
-
-**For instructors:** if you use the exercises for assessed work, keep the solutions in a private repository
-and remove the `solutions` glob from `.github/workflows/tests.yml`.
+| Ch | Solution Notebook | Google Colab | Paired Chapter |
+|:-:|---|:-:|:-:|
+| 00 | [`00_solutions.ipynb`](00_solutions.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ktwyw/engdoe/blob/main/solutions/00_solutions.ipynb) | [Chapter 00](../notebooks/00_why_design_randomisation_and_replication.ipynb) |
+| 01 | [`01_solutions.ipynb`](01_solutions.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ktwyw/engdoe/blob/main/solutions/01_solutions.ipynb) | [Chapter 01](../notebooks/01_two_level_factorials.ipynb) |
+| 02 | [`02_solutions.ipynb`](02_solutions.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ktwyw/engdoe/blob/main/solutions/02_solutions.ipynb) | [Chapter 02](../notebooks/02_unreplicated_designs_and_lenth.ipynb) |
+| 03 | [`03_solutions.ipynb`](03_solutions.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ktwyw/engdoe/blob/main/solutions/03_solutions.ipynb) | [Chapter 03](../notebooks/03_blocking_and_confounding.ipynb) |
+| 04 | [`04_solutions.ipynb`](04_solutions.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ktwyw/engdoe/blob/main/solutions/04_solutions.ipynb) | [Chapter 04](../notebooks/04_regular_fractions_and_aliasing.ipynb) |
+| 05 | [`05_solutions.ipynb`](05_solutions.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ktwyw/engdoe/blob/main/solutions/05_solutions.ipynb) | [Chapter 05](../notebooks/05_screening_designs.ipynb) |
+| 06 | [`06_solutions.ipynb`](06_solutions.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ktwyw/engdoe/blob/main/solutions/06_centre_points_and_steepest_ascent.ipynb) | [Chapter 06](../notebooks/06_centre_points_and_steepest_ascent.ipynb) |
+| 07 | [`07_solutions.ipynb`](07_solutions.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ktwyw/engdoe/blob/main/solutions/07_solutions.ipynb) | [Chapter 07](../notebooks/07_central_composite_designs_and_the_second_order_model.ipynb) |
+| 08 | [`08_solutions.ipynb`](08_solutions.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ktwyw/engdoe/blob/main/solutions/08_solutions.ipynb) | [Chapter 08](../notebooks/08_box_behnken_and_design_comparison.ipynb) |
+| 09 | [`09_solutions.ipynb`](09_solutions.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ktwyw/engdoe/blob/main/solutions/09_canonical_and_ridge_analysis.ipynb) | [Chapter 09](../notebooks/09_canonical_and_ridge_analysis.ipynb) |
+| 10 | [`10_solutions.ipynb`](10_solutions.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ktwyw/engdoe/blob/main/solutions/10_solutions.ipynb) | [Chapter 10](../notebooks/10_optimal_designs_by_exchange.ipynb) |
+| 11 | [`11_solutions.ipynb`](11_solutions.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ktwyw/engdoe/blob/main/solutions/11_solutions.ipynb) | [Chapter 11](../notebooks/11_augmenting_designs_and_sequential_assembly.ipynb) |
+| 12 | [`12_solutions.ipynb`](12_solutions.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ktwyw/engdoe/blob/main/solutions/12_solutions.ipynb) | [Chapter 12](../notebooks/12_random_and_mixed_effects_anova.ipynb) |
+| 13 | [`13_solutions.ipynb`](13_solutions.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ktwyw/engdoe/blob/main/solutions/13_solutions.ipynb) | [Chapter 13](../notebooks/13_multiple_comparisons_and_contrasts.ipynb) |
+| 14 | [`14_solutions.ipynb`](14_solutions.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ktwyw/engdoe/blob/main/solutions/14_solutions.ipynb) | [Chapter 14](../notebooks/14_split_plot_designs.ipynb) |
+| 15 | [`15_solutions.ipynb`](15_solutions.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ktwyw/engdoe/blob/main/solutions/15_solutions.ipynb) | [Chapter 15](../notebooks/15_mixture_experiments.ipynb) |
+| 16 | [`16_solutions.ipynb`](16_solutions.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ktwyw/engdoe/blob/main/solutions/16_solutions.ipynb) | [Chapter 16](../notebooks/16_robust_parameter_design.ipynb) |
+| 17 | [`17_solutions.ipynb`](17_solutions.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ktwyw/engdoe/blob/main/solutions/17_solutions.ipynb) | [Chapter 17](../notebooks/17_power_and_sample_size.ipynb) |
+| 18 | [`18_solutions.ipynb`](18_solutions.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ktwyw/engdoe/blob/main/solutions/18_solutions.ipynb) | [Chapter 18](../notebooks/18_space_filling_designs_for_computer_experiments.ipynb) |
+| 19 | [`19_solutions.ipynb`](19_solutions.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ktwyw/engdoe/blob/main/solutions/19_solutions.ipynb) | [Chapter 19](../notebooks/19_project_optimising_a_process_on_a_budget.ipynb) |

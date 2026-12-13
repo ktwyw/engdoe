@@ -1,0 +1,99 @@
+# Jupyter Book 2 (mystmd) configuration
+version: 1
+project:
+  title: "Design of Experiments from Scratch in Python"
+  description: "Factorial and fractional designs, Lenth and Box-Meyer active-effect inference, Plackett-Burman and Definitive Screening Designs, steepest ascent, Central Composite and Box-Behnken response surfaces, canonical and ridge analysis, D/A/I/G-optimal coordinate exchange, Scheffe and Piepel mixture designs, split-plot and mixed-effects ANOVA, Taguchi and combined-array robust design, statistical power, and Sobol/LHS computer experiments — learned by computing in 40 executed Jupyter notebooks backed by a pure-NumPy library."
+  authors:
+    - name: Yanwei Wang
+      email: wangyanwei@gmail.com
+      orcid: 0000-0002-8488-9833
+      url: https://research.nu.edu.kz/en/persons/yanwei-wang/
+      affiliations:
+        - School of Engineering, Nazarbayev University, Astana, Kazakhstan
+  license:
+    content: CC-BY-4.0
+    code: MIT
+  github: https://github.com/ktwyw/engdoe
+  keywords:
+    - design of experiments
+    - factorial design
+    - fractional factorial
+    - response surface methodology
+    - optimal experimental design
+    - mixture experiments
+    - split-plot ANOVA
+    - robust parameter design
+    - Latin hypercube sampling
+    - learning by computing
+  exclude:
+    - README.md
+    - CHANGELOG.md
+    - CONTRIBUTING.md
+    - DATA_LICENSE.md
+    - notebooks/README.md
+    - solutions/README.md
+    - _build/**
+  toc:
+    - file: docs/intro.md
+    - title: "Part I — Randomization, Factorials & Unreplicated Screening"
+      children:
+        - file: notebooks/00_why_design_randomisation_and_replication.ipynb
+        - file: notebooks/01_two_level_factorials.ipynb
+        - file: notebooks/02_unreplicated_designs_and_lenth.ipynb
+        - file: notebooks/03_blocking_and_confounding.ipynb
+    - title: "Part II — Fractional Factorials, Non-Regular Screening & Ascent"
+      children:
+        - file: notebooks/04_regular_fractions_and_aliasing.ipynb
+        - file: notebooks/05_screening_designs.ipynb
+        - file: notebooks/06_centre_points_and_steepest_ascent.ipynb
+    - title: "Part III — Response Surface Methodology & Optimal Exchange"
+      children:
+        - file: notebooks/07_central_composite_designs_and_the_second_order_model.ipynb
+        - file: notebooks/08_box_behnken_and_design_comparison.ipynb
+        - file: notebooks/09_canonical_and_ridge_analysis.ipynb
+        - file: notebooks/10_optimal_designs_by_exchange.ipynb
+        - file: notebooks/11_augmenting_designs_and_sequential_assembly.ipynb
+    - title: "Part IV — Variance Components, Post-Hoc Inference & Split-Plots"
+      children:
+        - file: notebooks/12_random_and_mixed_effects_anova.ipynb
+        - file: notebooks/13_multiple_comparisons_and_contrasts.ipynb
+        - file: notebooks/14_split_plot_designs.ipynb
+    - title: "Part V — Mixtures, Robust Design, Power, Computer Experiments & Capstone"
+      children:
+        - file: notebooks/15_mixture_experiments.ipynb
+        - file: notebooks/16_robust_parameter_design.ipynb
+        - file: notebooks/17_power_and_sample_size.ipynb
+        - file: notebooks/18_space_filling_designs_for_computer_experiments.ipynb
+        - file: notebooks/19_project_optimising_a_process_on_a_budget.ipynb
+    - title: "Worked Solutions"
+      children:
+        - file: solutions/00_solutions.ipynb
+        - file: solutions/01_solutions.ipynb
+        - file: solutions/02_solutions.ipynb
+        - file: solutions/03_solutions.ipynb
+        - file: solutions/04_solutions.ipynb
+        - file: solutions/05_solutions.ipynb
+        - file: solutions/06_solutions.ipynb
+        - file: solutions/07_solutions.ipynb
+        - file: solutions/08_solutions.ipynb
+        - file: solutions/09_solutions.ipynb
+        - file: solutions/10_solutions.ipynb
+        - file: solutions/11_solutions.ipynb
+        - file: solutions/12_solutions.ipynb
+        - file: solutions/13_solutions.ipynb
+        - file: solutions/14_solutions.ipynb
+        - file: solutions/15_solutions.ipynb
+        - file: solutions/16_solutions.ipynb
+        - file: solutions/17_solutions.ipynb
+        - file: solutions/18_solutions.ipynb
+        - file: solutions/19_solutions.ipynb
+    - title: "Reference & Verification"
+      children:
+        - file: docs/notation.md
+        - file: docs/THEORY.md
+        - file: docs/VALIDATION.md
+        - file: docs/references.md
+site:
+  template: book-theme
+  options:
+    logo_text: "Design of Experiments in Python"

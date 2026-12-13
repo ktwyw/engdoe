@@ -1,6 +1,7 @@
 """Analysis helpers for designed experiments: effect sparsity, hierarchy and heredity in model selection,
-a stepwise selection that respects heredity, residual diagnostics for designs (normal plot, residuals vs
-run order and vs fitted), the effect of a miscoded run, and reporting.
+stepwise selection respecting heredity, Box-Meyer Bayesian active-effect posterior probabilities, residual
+and influence diagnostics (internally/externally studentized residuals, Cook's distance, raw-residual
+Durbin-Watson), and the effect of a miscoded run.
 
 >>> from engdoe import analysis
 >>> analysis.respects_heredity(["A", "B", "AB"])
@@ -50,30 +51,32 @@ def select_heredity(
     min_df: int = 2,
     min_improvement: float = 1.0,
 ) -> dict:
-    """Forward selection over the candidate effects, adding an interaction only when weak heredity holds
-    after the addition. criterion 'cp' uses Mallows' Cp with sigma^2 from Lenth's PSE of the full set of
-    effects (the right choice for unreplicated two-level designs, where RSS -> 0 makes AIC/BIC useless);
-    'aic'/'bic' use the Gaussian likelihood and stop when the residual df would fall below min_df. A term is
-    added only if it improves the criterion by at least min_improvement (a null term changes Cp by about +1
-    on average, so chance improvements are small)."""
+    """Forward selection over candidate effects, adding an interaction only when weak heredity holds."""
     from .factorial import effects, lenth
+
+    if criterion not in ("cp", "aic", "aicc", "bic"):
+        raise ValueError("criterion must be 'cp', 'aic', 'aicc', or 'bic'")
 
     X, y = np.asarray(X, float), np.asarray(y, float)
     n = len(y)
     if sigma2 is None:
         e = effects(X, y)
         pse = lenth(e["effects"][1:])["pse"]
-        sigma2 = pse**2 * n / 4  # var(effect) = 4 sigma^2 / N
+        sigma2 = max(pse**2 * n / 4.0, 1e-15)
 
     def score(terms):
         r = fit_terms(X, y, terms)
         k = len(terms) + 1
         if criterion == "cp":
             return r["rss"] / sigma2 - n + 2 * k
-        if r["df_resid"] < min_df:
+        if r["df_resid"] < min_df or r["rss"] <= 0:
             return math.inf
-        ll = -0.5 * n * (math.log(2 * math.pi * r["rss"] / n) + 1)
-        return -2 * ll + (2 * k if criterion == "aic" else math.log(n) * k)
+        ll = -0.5 * n * (math.log(2.0 * math.pi * r["rss"] / n) + 1.0)
+        if criterion == "aic":
+            return -2.0 * ll + 2.0 * k
+        if criterion == "aicc":
+            return (-2.0 * ll + 2.0 * k + (2.0 * k * (k + 1.0)) / (n - k - 1.0)) if n > k + 1 else math.inf
+        return -2.0 * ll + math.log(n) * k
 
     current, best = [], score([])
     path = [([], best)]
@@ -92,17 +95,54 @@ def select_heredity(
 
 
 def residual_diagnostics(r: dict, run_order=None) -> dict:
-    e = r["resid"]
-    s = np.sqrt(r["s2"]) if r["df_resid"] > 0 else 1.0
-    std = e / (s * np.sqrt(1 - r["hat"]))
-    o = np.argsort(std)
-    q = norm_ppf((np.arange(1, len(e) + 1) - 0.5) / len(e))
-    out = {"standardized": std, "qq_theoretical": q, "qq_sample": std[o], "fitted": r["fitted"]}
+    """Standardized, externally studentized, and Cook's distance diagnostics, plus raw-residual Durbin-Watson."""
+    e = np.asarray(r["resid"], float)
+    h = np.asarray(r["hat"], float)
+    n, p = r["n"], r["n_params"]
+    df = r["df_resid"]
+    s = math.sqrt(r["s2"]) if (df > 0 and r["s2"] > 0) else 1.0
+
+    one_minus_h = np.maximum(1.0 - h, 0.0)
+    denom = s * np.sqrt(one_minus_h)
+    valid = (df > 0) & (one_minus_h > 1e-10) & (denom > 1e-12)
+    std = np.full(n, math.nan)
+    std[valid] = e[valid] / denom[valid]
+
+    # Externally studentized (deleted-residual R-student) and Cook's distance
+    ext = np.full(n, math.nan)
+    cooks = np.full(n, math.nan)
+    if df > 0 and r["s2"] > 0:
+        cooks[valid] = (std[valid] ** 2 / p) * (h[valid] / one_minus_h[valid])
+    if df > 1 and r["s2"] > 0:
+        r2_i = std[valid] ** 2
+        ext[valid] = std[valid] * np.sqrt(np.maximum((df - 1.0) / np.maximum(df - r2_i, 1e-12), 0.0))
+
+    finite_vals = std[np.isfinite(std)]
+    if len(finite_vals) > 0:
+        o = np.argsort(finite_vals)
+        m = len(finite_vals)
+        q = norm_ppf((np.arange(1, m + 1) - 0.5) / m)
+        qq_sample = finite_vals[o]
+    else:
+        q = np.array([], float)
+        qq_sample = np.array([], float)
+
+    out = {
+        "standardized": std,
+        "studentized_external": ext,
+        "cooks_distance": cooks,
+        "qq_theoretical": q,
+        "qq_sample": qq_sample,
+        "fitted": r["fitted"],
+    }
     if run_order is not None:
         ro = np.asarray(run_order)
-        out["by_run_order"] = std[np.argsort(ro)]
-        d = out["by_run_order"]
-        out["durbin_watson"] = float(np.sum(np.diff(d) ** 2) / np.sum(d**2))
+        idx = np.argsort(ro)
+        e_ord = e[idx]
+        out["by_run_order"] = std[idx]
+        out["raw_by_run_order"] = e_ord
+        ss_e = float(np.sum(e_ord * e_ord))
+        out["durbin_watson"] = float(np.sum(np.diff(e_ord) ** 2) / ss_e) if ss_e > 0 else math.nan
     return out
 
 
@@ -127,7 +167,8 @@ def sparsity_summary(effects, names) -> dict:
     """Fraction of total variation carried by the largest effects (Pareto view of effect sparsity)."""
     e = np.abs(np.asarray(effects, float))
     o = np.argsort(-e)
-    cum = np.cumsum(e[o] ** 2) / np.sum(e**2)
+    tot = float(np.sum(e**2))
+    cum = np.cumsum(e[o] ** 2) / tot if tot > 0 else np.zeros_like(e)
     return {"names": [names[i] for i in o], "abs_effects": e[o], "cumulative_fraction": cum}
 
 
@@ -141,8 +182,66 @@ def all_subsets_heredity(X, y, candidates: list[str], max_size: int = 4) -> list
             if not respects_heredity(list(combo)):
                 continue
             r = fit_terms(X, y, list(combo))
-            if r["df_resid"] <= 0:
+            if r["df_resid"] <= 0 or r["rss"] <= 0:
                 continue
             ll = -0.5 * n * (math.log(2 * math.pi * r["rss"] / n) + 1)
             out.append({"terms": list(combo), "bic": -2 * ll + math.log(n) * (size + 1), "rss": r["rss"]})
     return sorted(out, key=lambda d: d["bic"])
+
+
+def box_meyer_posteriors(
+    effects_,
+    names=None,
+    prior_active: float = 0.2,
+    inflation: float = 10.0,
+    n_grid: int = 200,
+) -> dict:
+    """Box and Meyer (1986) Bayesian posterior marginal probabilities that each orthogonal contrast is active.
+
+    Under a scale-contaminated normal model, inactive contrasts have variance tau^2 and active contrasts have
+    variance k^2 tau^2 (`inflation` = k, default 10) independently with prior probability `prior_active` (default 0.2).
+    Integrating out log(tau) under Jeffreys' non-informative prior p(tau) propto 1/tau yields exact marginal
+    posterior active probabilities for unreplicated orthogonal two-level designs.
+    """
+    if not (0.0 < prior_active < 1.0):
+        raise ValueError("prior_active must lie strictly in (0, 1)")
+    if inflation <= 1.0:
+        raise ValueError("inflation factor k must exceed 1")
+    c = np.asarray(effects_, float)
+    m = len(c)
+    if m < 2:
+        raise ValueError("Need at least two contrasts for Box-Meyer marginalization")
+    abs_c = np.abs(c)
+    scale_ref = float(np.median(abs_c[abs_c > 0])) if np.any(abs_c > 0) else 1.0
+    log_tau = np.linspace(math.log(scale_ref * 1e-3), math.log(scale_ref * 1e2), n_grid)
+    tau2 = np.exp(2.0 * log_tau)  # shape (G,)
+
+    # For each grid value tau, likelihood factor for contrast j:
+    # L_0j = N(c_j | 0, tau^2), L_1j = N(c_j | 0, k^2 tau^2)
+    c2 = c[:, None] ** 2  # (m, 1)
+    k2 = inflation * inflation
+    log_l0 = -0.5 * np.log(2.0 * math.pi * tau2[None, :]) - 0.5 * c2 / tau2[None, :]
+    log_l1 = -0.5 * np.log(2.0 * math.pi * k2 * tau2[None, :]) - 0.5 * c2 / (k2 * tau2[None, :])
+
+    # Log mixture density per contrast and grid node
+    a0 = math.log(1.0 - prior_active) + log_l0
+    a1 = math.log(prior_active) + log_l1
+    amax = np.maximum(a0, a1)
+    log_mix = amax + np.log(np.exp(a0 - amax) + np.exp(a1 - amax))  # (m, G)
+
+    # Conditional active probability given tau: P(active_j | c, tau) = exp(a1 - log_mix)
+    p_cond = np.exp(a1 - log_mix)
+
+    # Posterior weight over log_tau (uniform d(log_tau) corresponds to p(tau) propto 1/tau)
+    log_post_tau = np.sum(log_mix, axis=0)
+    log_post_tau -= np.max(log_post_tau)
+    w = np.exp(log_post_tau)
+    w /= np.sum(w)
+
+    post = p_cond @ w
+    return {
+        "posterior": post,
+        "names": list(names) if names is not None else [f"c{j + 1}" for j in range(m)],
+        "prior_active": prior_active,
+        "inflation": inflation,
+    }
