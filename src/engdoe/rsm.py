@@ -120,9 +120,13 @@ def canonical_analysis(r: dict) -> dict:
     """Stationary point x_s = -B^-1 b / 2, predicted response there, eigenvalues and eigenvectors of B; the
     surface is a maximum if all eigenvalues are negative, a minimum if all positive, a saddle otherwise."""
     b0, b, B = coefficient_matrices(r)
+    vals, vecs = np.linalg.eigh(B)
+    if vals.size and np.min(np.abs(vals)) <= 1e-13 * (1.0 + float(np.max(np.abs(vals)))):
+        raise np.linalg.LinAlgError(
+            "Quadratic matrix B is singular (planar or stationary-ridge surface); use ridge_analysis"
+        )
     xs = -0.5 * np.linalg.solve(B, b)
     ys = b0 + 0.5 * float(b @ xs)
-    vals, vecs = np.linalg.eigh(B)
     kind = "maximum" if np.all(vals < 0) else "minimum" if np.all(vals > 0) else "saddle"
     return {
         "stationary_point": xs,

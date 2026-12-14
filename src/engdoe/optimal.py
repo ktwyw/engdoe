@@ -88,9 +88,8 @@ def a_criterion(X, terms) -> float:
 
 def i_criterion(X, terms, bounds, n_mc: int | None = None, rng=None) -> float:
     """-average scaled prediction variance -N * E[f(x)'(M'M)^-1 f(x)] over `bounds` (larger is better).
-    Evaluated analytically via the exact box moment matrix W unless `n_mc` is explicitly supplied with a custom
-    sampling audit; even when `n_mc` is passed, uses exact W by default when `n_mc <= 0`, and includes the
-    exact factor N = len(X) in both modes."""
+    Always evaluated analytically in closed form via the exact hyperrectangle moment matrix W (with factor
+    N = len(X)); `n_mc` and `rng` are accepted solely for signature compatibility."""
     del n_mc, rng  # exact closed-form integral over hyperrectangle eliminates MC noise
     if not math.isfinite(d_criterion(X, terms)):
         return -math.inf

@@ -24,6 +24,8 @@ BAD_MATH_PATTERNS = [
     (re.compile(r"\$[–—]|[–—]\$"), "en/em-dash touching math delimiter"),
     (re.compile(r"\\,|\\;|\\!"), "LaTeX thin/negative space '\\,', '\\;', or '\\!'"),
     (re.compile(r"\*\*[^*\n]*\$[^$\n]+\$[^*\n]*\*\*"), "inline math nested inside **bold** delimiters"),
+    (re.compile(r"<summary>.*?\$.*?</summary>", re.DOTALL), "raw '$' math inside <summary>...</summary> (MyST HTML renders literal '$')"),
+    (re.compile(r"[0-9)]\s*\\text\{[A-Za-z\\]"), "missing leading space inside '\\text{ ...}' after number/closing paren (renders glued unit)"),
 ]
 
 PROMO_WORDS = re.compile(

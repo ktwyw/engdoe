@@ -53,6 +53,40 @@ from engdoe import datasets, factorial as fa, fractional as fr, linmod, models
 #
 # ## 2. Physical Principles and Mathematical Formulation
 #
+# ### Concrete Column Matching Before Group Algebra: The Four-Run $2^{3-1}$ Half-Fraction
+#
+# Before introducing abstract group notation, see where aliasing comes from on a concrete four-run
+# experiment. Suppose you need to screen three factors (`A, B, C`) with budget for only $N = 4$
+# runs instead of $2^3 = 8$. You write down the complete 4-run $2^2$ design for base factors `A`
+# and `B`, and set the third factor equal to their product, $x_C = x_A x_B$. Now expand all eight
+# columns that would exist in a full $2^3$ model (`I, A, B, AB, C, AC, BC, ABC`) across these four
+# executed runs:
+#
+# | Run | `I` | `A` | `B` | `AB` | `C (= AB)` | `AC` | `BC` | `ABC` |
+# | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+# | 1 | $+1$ | $-1$ | $-1$ | $+1$ | $+1$ | $-1$ | $-1$ | $+1$ |
+# | 2 | $+1$ | $+1$ | $-1$ | $-1$ | $-1$ | $-1$ | $+1$ | $+1$ |
+# | 3 | $+1$ | $-1$ | $+1$ | $-1$ | $-1$ | $+1$ | $-1$ | $+1$ |
+# | 4 | $+1$ | $+1$ | $+1$ | $+1$ | $+1$ | $+1$ | $+1$ | $+1$ |
+#
+# Compare the columns in this table directly by eye:
+#
+# - Column `C` and column `AB` contain the **exact same four numbers** `[+1, -1, -1, +1]`. No
+#   regression algorithm can distinguish them on these four runs: computing the high-minus-low
+#   contrast on `C` automatically measures the sum of both physical mechanisms, $\tau_C + \tau_{AB}$.
+# - Column `A` and column `BC` are identically `[-1, +1, -1, +1]` (estimating $\tau_A + \tau_{BC}$ ),
+#   and column `B` and column `AC` are identically `[-1, -1, +1, +1]` (estimating $\tau_B + \tau_{AC}$ ).
+# - Column `I` and column `ABC` are identically `[+1, +1, +1, +1]` (so `ABC` merges into the grand
+#   mean $\mu + \frac{1}{2}\tau_{ABC}$ ).
+#
+# Notice the algebraic shortcut hiding in that table: because $x_A^2 = x_B^2 = x_C^2 = +1$ on every
+# row, multiplying our assignment $x_C = x_A x_B$ on both sides by $x_C$ writes the constant $+1$
+# column as the **defining relation** $I = ABC$. Multiplying $I = ABC$ by any letter cancels
+# squared letters ( $A^2 = I$ ) and immediately reveals its identical partner column:
+# $A \cdot I = A(ABC) = BC$, $B \cdot I = B(ABC) = AC$, and $C \cdot I = C(ABC) = AB$. What
+# textbooks call the Boolean group $\mathbb{Z}_2^k$ is simply compact, reliable shorthand for this
+# exact column-matching phenomenon when $k = 7$ or $15$ makes writing out $2^k$ columns impractical.
+#
 # ### Generators and the Defining Contrast Subgroup Over $\mathbb{Z}_2^k$
 #
 # Map each natural variable $u_j$ to coded levels $x_j = (u_j - u_{j,0}) / \Delta u_j \in \{-1, +1\}$.
@@ -311,10 +345,13 @@ X_proj = fr.projection(d73, ["A", "D", "F"])
 _, counts_proj = np.unique(X_proj, axis=0, return_counts=True)
 assert len(counts_proj) == 8 and np.all(counts_proj == 2)
 
-rows_coat = sorted(zip(coset_names, eb_s["effects"][1:], L_coat["t"], L_coat["active"]), key=lambda r: -abs(r[1]))
+rows_coat = sorted(
+    zip(coset_names, eb_s["effects"][1:], L_coat["t"], L_coat["active"], L_coat["active_sme"]),
+    key=lambda r: -abs(r[1]),
+)
 table(
-    [(nm, val, tv, "Yes" if act else "No") for nm, val, tv, act in rows_coat[:8]],
-    ["Estimable Coset (<= 2FI members)", "Contrast (N/cm)", "Lenth t", "Beyond ME"],
+    [(nm, val, tv, "Yes" if act else "No", "Yes" if act_s else "No") for nm, val, tv, act, act_s in rows_coat],
+    ["Estimable Coset (<= 2FI members)", "Contrast (N/cm)", "Lenth t", "Beyond ME", "Beyond SME"],
     fmt="%.2f",
 )
 print(
@@ -322,6 +359,34 @@ print(
     f"Centre-point curvature: corner mean {ys.mean():.2f} vs centre mean {yc_s.mean():.2f} N/cm "
     f"(F = {curv_coat['F']:.2f}, p = {curv_coat['p']:.3f})."
 )
+
+# %% [markdown]
+# #### How to Read This Fractional-Factorial Coset Table
+#
+# Reading a fractional-factorial screening table differs from a full factorial in two essential
+# ways that every self-learner should trace across the 15 rows above:
+#
+# 1. **Why rows list single letters alongside three-pair sums:** Because `screening_2k7_3.csv` is a
+#    Resolution IV $2^{7-3}_{\mathrm{IV}}$ design (7 defining words of length 4), all seven main
+#    effects — web tension `A`, drying-zone temperature `B`, primer concentration `C`, UV cure dose
+#    `D`, line speed `E`, nip pressure `F`, and corona pretreatment `G` — appear **alone** in the
+#    `<= 2FI members` column (their seven hidden aliases are 3-factor and higher interactions). By
+#    contrast, the $\binom{7}{2} = 21$ two-factor interactions partition into **seven 3-term alias
+#    chains** (`AD + CG + EF`, `AB + CE + FG`, etc.), while the 15th degree of freedom
+#    `ABD (+3FIs)` estimates a coset composed purely of 3-factor and 4-factor interactions.
+# 2. **Four unmistakable signals versus two borderline `ME`-only contrasts:** Four cosets tower far
+#    above the Simultaneous Margin of Error $\mathrm{SME} = 1.15\text{ N/cm}$ with `Lenth t` ratios
+#    between $26$ and $35$: `AD + CG + EF` ( $+7.65\text{ N/cm}$ ), web tension `A`
+#    ( $+7.12\text{ N/cm}$ ), UV cure dose `D` ( $-5.98\text{ N/cm}$ ), and nip pressure `F`
+#    ( $+5.86\text{ N/cm}$ ). Now look carefully at rows 5 and 6, which clear individual
+#    $\mathrm{ME} = 0.57\text{ N/cm}$ (`Beyond ME = Yes`) yet stop short of $\mathrm{SME} = 1.15\text{ N/cm}$
+#    (`Beyond SME = No`): drying-zone temperature `B = +1.14 N/cm` (sitting right on the
+#    $\mathrm{SME}$ doorstep, representing a modest candidate secondary effect worth monitoring)
+#    and the all-3FI coset `ABD (+3FIs) = -0.59 N/cm` (barely clearing $\mathrm{ME} = 0.57\text{ N/cm}$ ).
+#    Why did an inert 3FI coset slip past `ME`? When screening $m = 15$ independent contrasts at
+#    individual $\alpha = 0.05$, roughly $15 \times 0.05 = 0.75$ pure-noise contrasts per campaign
+#    are expected to exceed `ME` by random chance alone — illustrating concretely why `SME` is the
+#    proper familywise gatekeeper against chasing phantom high-order noise.
 
 # %%
 fig, axes = figure(1, 2)
@@ -440,8 +505,9 @@ cb0 = fig.colorbar(im0, ax=axes[0], ticks=[0.0, 0.5, 1.0], fraction=0.046, pad=0
 cb0.set_label("$|r|$ (-)", fontsize=8.2)
 axes[0].set_yticks(np.arange(7))
 axes[0].set_yticklabels(main_labels, fontsize=8.0)
-axes[0].set_xticks(np.arange(0, 21, 3))
-axes[0].set_xticklabels([two_fi_labels[i] for i in range(0, 21, 3)], rotation=45, fontsize=7.3)
+axes[0].set_xticks(np.arange(21))
+axes[0].set_xticklabels(two_fi_labels, rotation=90, fontsize=6.2)
+axes[0].minorticks_off()
 axes[0].set_xlabel("Two-factor interaction columns (21 pairs)")
 axes[0].set_ylabel("Main-effect column")
 panel_label(axes[0], "(a)", "$2^{7-4}_{\\mathrm{III}}$ main vs 2FI aliasing")
@@ -452,8 +518,9 @@ cb1 = fig.colorbar(im1, ax=axes[1], ticks=[0.0, 0.5, 1.0], fraction=0.046, pad=0
 cb1.set_label("$|r|$ (-)", fontsize=8.2)
 axes[1].set_yticks(np.arange(7))
 axes[1].set_yticklabels(main_labels, fontsize=8.0)
-axes[1].set_xticks(np.arange(0, 21, 3))
-axes[1].set_xticklabels([two_fi_labels[i] for i in range(0, 21, 3)], rotation=45, fontsize=7.3)
+axes[1].set_xticks(np.arange(21))
+axes[1].set_xticklabels(two_fi_labels, rotation=90, fontsize=6.2)
+axes[1].minorticks_off()
 axes[1].set_xlabel("Two-factor interaction columns (21 pairs)")
 axes[1].set_ylabel("Main-effect column")
 panel_label(axes[1], "(b)", "After single-factor fold-over on A")
@@ -472,11 +539,12 @@ show_figure(fig, "ch04_foldover_correlation_dealiasing")
 #   rule out `CG` or `EF` without follow-up runs.
 # - **Figure 1(b) — Projected three-factor interaction geometry and centre runs:**
 #   Projecting onto `(A, D, F)` exhibits two parallel planes separated by nip pressure `F`
-#   ( $+5.30\text{ N/cm}$ ) and a steep fan-out between `D = -1` (dashed) and `D = +1` (solid): at
+#   ( $+5.86\text{ N/cm}$ ) and a steep fan-out between `D = -1` (dashed) and `D = +1` (solid): at
 #   high UV cure dose `D = +1`, low web tension `A = -1` causes severe embrittlement and peel
 #   failure ( $\sim 38\text{ N/cm}$ ), whereas high web tension `A = +1` restores $57.7\text{ N/cm}$
-#   adhesion. The three black diamond centre runs ( $50.83\text{ N/cm}$ ) sit right on the
-#   16-corner grand mean ( $50.88\text{ N/cm}$, $p = 0.960$ ), confirming zero quadratic curvature.
+#   adhesion. The three black diamond centre runs average $50.83\text{ N/cm}$, sitting right on top
+#   of the 16-corner grand mean ( $50.25\text{ N/cm}$, $F = 0.27$, $p = 0.658$ ) and confirming
+#   zero pure quadratic curvature across the operating window.
 # - **Figure 2(a,b) — Exact correlation matrices before and after single-factor fold-over:**
 #   In the 8-run $2^{7-4}_{\mathrm{III}}$ fraction (Panel a), every row contains three carmine
 #   blocks ( $\lvert r \rvert = 1.0$ ): `A` is indistinguishable from `BD, CE, FG`. Appending 8
@@ -523,7 +591,8 @@ show_figure(fig, "ch04_foldover_correlation_dealiasing")
 # the complementary half-fraction $I = -ABCD$, which cancels $ABCD$ from the combined 16-run
 # design and recovers the full $2^4$ factorial.
 # </details>
-#
+
+# %% [markdown]
 # <details>
 # <summary><strong>Self-Check Question 2: What is the smallest regular 2^(k-p) run count capable of achieving Resolution IV for k = 6 factors, and how many defining words does it have?</strong></summary>
 #
@@ -532,7 +601,8 @@ show_figure(fig, "ch04_foldover_correlation_dealiasing")
 # `fr.runs_needed(6, 4) == 16`). With $p = 2$ generators, its defining relation contains
 # $2^2 - 1 = 3$ non-identity words (`ABCE, BCDF, ADEF` in the minimum-aberration choice).
 # </details>
-#
+
+# %% [markdown]
 # <details>
 # <summary><strong>Self-Check Question 3: A 16-run 2^(5-1)_V half-fraction is built using generator E = ABCD. Which effects are clear in this design?</strong></summary>
 #

@@ -33,7 +33,7 @@ jobs:
 
           assert "matplotlib" not in sys.modules
           assert "scipy" not in sys.modules
-          assert engdoe.__version__ == "1.0.0"
+          assert engdoe.__version__ == "1.1.0"
           mf = models.montgomery_filtration()
           L = fa.lenth(fa.effects(mf["X"], mf["y"])["effects"][1:])
           assert abs(L["pse"] - 2.625) < 1e-12

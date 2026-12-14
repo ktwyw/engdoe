@@ -20,7 +20,7 @@
 #
 # Box, Hunter, and Hunter (2005) codified a practical rule of thumb for process development: **allocate no more than 25 percent of total available runs to the first experimental stage**. Three recurring plant scenarios illustrate how the remaining $75\%$ of the budget is deployed:
 #
-# - **Resolving an aliased interaction on a roll-to-roll coating line (`screening_2k7_3.csv`):** A 16-run $2_{\text{IV}}^{7-3}$ screening campaign measures peel adhesion ( $\text{N cm}^{-1}$ ) across seven coating parameters $A \dots G$ (line speed, web tension, corona power, cure temperature, dryer airflow, primer solids, and nip pressure). Screening identifies main effects $A, D, F$ plus a strong contrast along the aliased chain $AD + CF + EG$. Rather than running 16 more coils for a full fold-over, D-optimal augmentation separates the three candidate interactions in just $4$ targeted runs.
+# - **Resolving an aliased interaction on a roll-to-roll coating line (`screening_2k7_3.csv`):** A 16-run $2_{\text{IV}}^{7-3}$ screening campaign measures peel adhesion ( $\text{N cm}^{-1}$ ) across seven coating parameters $A \dots G$ (line speed, web tension, corona power, cure temperature, dryer airflow, primer solids, and nip pressure) using generators $E = ABC$, $F = BCD$, and $G = ACD$. Screening identifies main effects $A, D, F$ plus a strong contrast along the aliased two-factor interaction chain $AD = CG = EF$. Rather than running 16 more coils for a full fold-over, D-optimal augmentation separates the three candidate interactions in just $4$ targeted runs.
 # - **Growing a reactor factorial into a second-order CCD across weeks:** When center points in a Stage-1 $2^k + n_{C1}$ batch campaign detect quadratic curvature, Stage 2 adds $2k$ axial points and $n_{C2}$ fresh center points a week later on a new raw-material lot. Choosing the axial distance $\alpha$ properly makes quadratic curvature estimates completely immune to the week-to-week lot shift.
 # - **Auditing plant logs before augmenting (`reactor_2k4.csv`):** In a 16-run $2^4$ batch reactor campaign measuring conversion yield ( $\%$ ), standard order run 11 was inadvertently executed at $+1$ jacket temperature while logged at $-1$. Augmenting a corrupted table merely narrows confidence intervals around a biased model; residual and influence diagnostics catch the recording error first.
 
@@ -35,28 +35,42 @@
 # \begin{bmatrix} \mathbf{y}_1 \\ \mathbf{y}_2 \end{bmatrix} = \begin{bmatrix} \mathbf{X}_1 & -\frac{N_2}{N}\mathbf{1}_{N_1} \\ \mathbf{X}_2 & +\frac{N_1}{N}\mathbf{1}_{N_2} \end{bmatrix} \begin{bmatrix} \boldsymbol{\beta} \\ \delta \end{bmatrix} + \boldsymbol{\varepsilon}, \qquad \operatorname{Cov}(\boldsymbol{\varepsilon}) = \sigma^2 \mathbf{I}_N. \tag{11.1}
 # $$
 #
-# Centering the block column $\mathbf{b} = \left[-\frac{N_2}{N}\mathbf{1} _{N_1}^{\top}, +\frac{N_1}{N}\mathbf{1} _{N_2}^{\top}\right]^{\top}$ ensures $\mathbf{1}_N^{\top}\mathbf{b} = 0$, so the grand intercept $\beta_0$ retains its physical meaning as the overall process mean. Ignoring block shifts ( $\delta = 0$ ), the combined unnormalized information matrix accumulates additively across stages:
+# Centering the block column $\mathbf{b} = \left[-\frac{N_2}{N}\mathbf{1} _{N_1}^{\top}, +\frac{N_1}{N}\mathbf{1} _{N_2}^{\top}\right]^{\top}$ ensures $\mathbf{1} _N^{\top}\mathbf{b} = N_1(-N_2/N) + N_2(+N_1/N) = 0$. Why does that matter? Whenever all non-intercept columns of $\mathbf{X}$ sum to zero across the combined $N$ runs, the intercept normal equation $\mathbf{1} _N^{\top}\mathbf{y} = N\hat{\beta} _0 + (\mathbf{1} _N^{\top}\mathbf{b})\hat{\delta}$ decouples completely from $\hat{\delta}$, keeping $\hat{\beta}_0 = \bar{y}$ equal to the overall process mean across all $N$ runs while $\hat{\delta} = \bar{y} _2 - \bar{y} _1$ (adjusted for $\mathbf{X}$ ) directly measures the Stage-2 minus Stage-1 baseline shift. Ignoring block shifts ( $\delta = 0$ ), the combined unnormalized information matrix accumulates additively across stages:
 #
 # $$
 # \mathbf{X}^{\top}\mathbf{X} = \mathbf{X}_1^{\top}\mathbf{X}_1 + \mathbf{X}_2^{\top}\mathbf{X}_2. \tag{11.2}
 # $$
 #
-# If Stage 1 leaves specific effects aliased, $\operatorname{rank}(\mathbf{X}_1) = r < p$ and $\mathbf{X} _1^{\top}\mathbf{X} _1$ has a $(p - r)$ dimensional nullspace $\mathcal{N}(\mathbf{X}_1)$. Stage 2 makes $\boldsymbol{\beta}$ estimable if and only if $N_2 \ge p - r$ and the rows of $\mathbf{X}_2$ have full rank $p - r$ when projected onto $\mathcal{N}(\mathbf{X}_1)$.
+# If Stage 1 leaves specific effects aliased, $\operatorname{rank}(\mathbf{X}_1) = r < p$ and $\mathbf{X} _1^{\top}\mathbf{X} _1$ has a $(p - r)$ dimensional nullspace $\mathcal{N}(\mathbf{X} _1) = \{\mathbf{v} \in \mathbb{R}^p : \mathbf{X} _1 \mathbf{v} = \mathbf{0}\}$. Physically, a vector in $\mathcal{N}(\mathbf{X}_1)$ is a *direction in parameter space that Stage 1 could not tell apart*. Consider a miniature 4-run $2_{\text{III}}^{3-1}$ half-fraction generated by $C = AB$ for the 5-term model $\mathbf{y} _1 = \beta_0 \mathbf{1} + \beta_A \mathbf{x} _A + \beta_B \mathbf{x} _B + \beta_C \mathbf{x} _C + \beta_{AB}\mathbf{x} _{AB}$:
+#
+# | Stage-1 Run | $I$ | $A$ | $B$ | $C = AB$ | $AB$ | Predicted Mean $\mathbb{E}[y_i]$ |
+# | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+# | 1 | $+1$ | $-1$ | $-1$ | $+1$ | $+1$ | $\beta_0 - \beta_A - \beta_B + (\beta_C + \beta_{AB})$ |
+# | 2 | $+1$ | $+1$ | $-1$ | $-1$ | $-1$ | $\beta_0 + \beta_A - \beta_B - (\beta_C + \beta_{AB})$ |
+# | 3 | $+1$ | $-1$ | $+1$ | $-1$ | $-1$ | $\beta_0 - \beta_A + \beta_B - (\beta_C + \beta_{AB})$ |
+# | 4 | $+1$ | $+1$ | $+1$ | $+1$ | $+1$ | $\beta_0 + \beta_A + \beta_B + (\beta_C + \beta_{AB})$ |
+#
+# Because columns $C$ and $AB$ are identical on all four Stage-1 runs, shifting $(\beta_C, \beta_{AB}) \mapsto (\beta_C + \Delta, \beta_{AB} - \Delta)$ leaves every predicted observation $\mathbb{E}[y_i]$ unchanged. Thus $\mathbf{v} = [0, 0, 0, +1, -1]^{\top}$ spans $\mathcal{N}(\mathbf{X}_1)$ ( $p = 5, r = 4, p - r = 1$ ). Stage 2 makes $\boldsymbol{\beta}$ estimable if and only if $N_2 \ge p - r$ and the new rows $\mathbf{X}_2$ have full rank $p - r$ when projected onto $\mathcal{N}(\mathbf{X}_1)$ —here, at least one Stage-2 run must execute $x_C = -x_A x_B$ so $\mathbf{X}_2 \mathbf{v} \neq \mathbf{0}$.
 #
 # ### Fold-Over De-Aliasing versus D-Optimal Augmentation
 #
-# In a regular $2_{\text{III}}^{k-p}$ screening fraction, main effects are aliased with two-factor interactions via length-3 defining words such as $I = ABC$. Two algebraic fold-over strategies break length-3 words systematically:
+# In a regular $2_{\text{III}}^{k-p}$ screening fraction, main effects are aliased with two-factor interactions via length-3 defining words such as $I = ABC$. Two algebraic fold-over strategies break defining words systematically:
 #
-# 1. **Full fold-over:** Setting $\mathbf{Z} _2 = -\mathbf{Z} _1$ reverses the sign of every factor, flipping the sign of every odd-length word while leaving even-length words unchanged. Combining $\mathbf{Z}_1$ and $-\mathbf{Z}_1$ cancels all odd-length defining words, raising any Resolution III design to at least Resolution IV so *every* main effect becomes clear of all two-factor interactions. Note that in a Resolution IV design (where defining words have length 4, such as $I = ADCF$ ), reversing all signs leaves $(-A)(-D)(-C)(-F) = +ADCF$ unchanged, so a full fold-over does *not* break even-length 2FI-with-2FI alias chains.
-# 2. **Single-factor fold-over:** Reversing only column $A$ ( $z_{i,A}^{(2)} = -z_{i,A}^{(1)}$, all other columns unchanged) flips every defining word that contains $A$. Whether the original word had length 3 ( $I = ABC$ ) or length 4 ( $I = ADCF$ ), combining the two halves separates $A$ and every interaction $AX$ involving $A$ from effects not containing $A$:
+# 1. **Full fold-over:** Setting $\mathbf{Z} _2 = -\mathbf{Z} _1$ reverses the sign of every factor, flipping the sign of every odd-length word while leaving even-length words unchanged. Combining $\mathbf{Z}_1$ and $-\mathbf{Z}_1$ cancels all odd-length defining words, raising any Resolution III design to at least Resolution IV so *every* main effect becomes clear of all two-factor interactions. Note that in a Resolution IV design (where defining words have length 4, such as $I = ACDG$ ), reversing all signs leaves $(-A)(-C)(-D)(-G) = +ACDG$ unchanged, so a full fold-over does *not* break even-length 2FI-with-2FI alias chains.
+# 2. **Single-factor fold-over:** Reversing only column $A$ ( $z_{i,A}^{(2)} = -z_{i,A}^{(1)}$, all other columns unchanged) flips every defining word that contains $A$. Whether the original word had length 3 ( $I = ABC$ ) or length 4 ( $I = ACDG$, which aliases $AD = CG$ ), tracking what the fixed non-flipped contrast column $\mathbf{x}_{CG}$ estimates in each stage reveals exact sign cancellation:
+#
+#    | Stage | Defining Sign | Relationship Between Columns | Expected Contrast Along Fixed Column $\mathbf{x}_{CG}$ |
+#    | :--- | :--- | :--- | :--- |
+#    | **Stage 1** ( $\mathbf{Z}_1$ ) | $I = +ACDG$ | $\mathbf{x} _{AD}^{(1)} = +\mathbf{x} _{CG}^{(1)}$ | $\mathbb{E}[c_1] = +\theta_{AD} + \theta_{CG}$ |
+#    | **Stage 2** ( $A \mapsto -A$ ) | $I = -ACDG$ | $\mathbf{x} _{AD}^{(2)} = -\mathbf{x} _{CG}^{(2)}$ | $\mathbb{E}[c_2] = -\theta_{AD} + \theta_{CG}$ |
+#
+#    Taking half-differences and half-sums of the Stage-1 and Stage-2 contrast estimates $c_1$ and $c_2$ separates $AD$ cleanly from its alias partner $CG$ (and cancels any additive block shift between stages in $\hat{\theta}_{AD}$ when evaluated via $\mathbf{x}_{AD}$ within each block):
 #
 # $$
-# \hat{\theta}_{AX} = \frac{1}{2}\left(\bar{c}_{1, AX} + \bar{c}_{2, AX}\right)_{\text{aligned}}, \qquad \hat{\theta}_{\text{alias}} = \frac{1}{2}\left(\bar{c}_{1} - \bar{c}_{2}\right), \tag{11.3}
+# \hat{\theta}_{AD} = \frac{1}{2}\left(c_1 - c_2\right), \qquad \hat{\theta}_{CG} = \frac{1}{2}\left(c_1 + c_2\right). \tag{11.3}
 # $$
 #
-# where $\bar{c}_1$ estimates $AD + CF$ in Stage 1 and Stage 2 estimates $-AD + CF$ under the original Stage-1 sign convention.
-#
-# When only a *specific* active alias chain (such as $AD = CF = EG$ after observing that $B, C, E, G$ main effects are small) requires separation, doubling the experiment from $16$ to $32$ runs is wasteful. Conditional D-optimal augmentation holds $\mathbf{X}_1$ fixed and chooses $N_2 \ll N_1$ candidate runs $\mathbf{Z}_2$ to maximize the augmented determinant:
+# When only a *specific* active alias chain (such as $AD = CG = EF$ in our coating line after observing that $B, C, E, G$ main effects are small) requires separation, doubling the experiment from $16$ to $32$ runs is wasteful—and as Cell 9 will confirm, a single-factor fold-over on $A$ separates $AD$ from $CG + EF$ while leaving $CG$ and $EF$ confounded with each other (because $I = CEFG$ does not contain $A$ ). Conditional D-optimal augmentation holds $\mathbf{X}_1$ fixed and chooses $N_2 \ll N_1$ candidate runs $\mathbf{Z}_2$ to maximize the augmented determinant across *all* target terms simultaneously:
 #
 # $$
 # \mathbf{Z}_2^{\ast} = \arg\max_{\mathbf{Z}_2 \in \mathcal{X}^{N_2}} \log\det\left(\mathbf{X}_1^{\top}\mathbf{X}_1 + \mathbf{X}(\mathbf{Z}_2)^{\top}\mathbf{X}(\mathbf{Z}_2)\right). \tag{11.4}
@@ -78,7 +92,7 @@
 #
 # ### Pre-Augmentation Record Diagnostics
 #
-# Before adding runs to $\mathbf{X}_1$, one must verify that Stage-1 residuals $\mathbf{e} = \mathbf{y} _1 - \mathbf{X} _1\hat{\boldsymbol{\beta}} _1$ and hat-matrix leverages $h_{ii} = [\mathbf{X} _1(\mathbf{X} _1^{\top}\mathbf{X} _1)^{-1}\mathbf{X} _1^{\top}] _{ii}$ exhibit no gross recording or execution blunders. Using the residual variance $s^2 = \mathbf{e}^{\top}\mathbf{e} / (N_1 - p)$, the internally standardized residual $r_i$, externally studentized (leave-one-out deleted) residual $t_i$, and Cook's distance $D_i$ are:
+# Before adding runs to $\mathbf{X}_1$, one must verify that Stage-1 residuals $\mathbf{e} = \mathbf{y} _1 - \mathbf{X} _1\hat{\boldsymbol{\beta}} _1$ and hat-matrix leverages $h_{ii} = [\mathbf{X} _1(\mathbf{X} _1^{\top}\mathbf{X} _1)^{-1}\mathbf{X} _1^{\top}] _{ii}$ exhibit no gross recording or execution blunders. Physically, because $\hat{\mathbf{y}} _1 = \mathbf{H}\mathbf{y} _1$ with $\mathbf{H} = \mathbf{X} _1(\mathbf{X} _1^{\top}\mathbf{X} _1)^{-1}\mathbf{X} _1^{\top}$, the diagonal entry $h_{ii} = \partial \hat{y} _i / \partial y_i \in [1/N_1, 1]$ measures how strongly run $i$ pulls the fitted model surface toward itself. Because $\operatorname{tr}(\mathbf{H}) = p$, a balanced orthogonal $N_1$ run factorial distributes leverage equally across all corners ( $h_{ii} = p / N_1$ ), leaving each raw residual $e_i$ with compressed variance $\operatorname{Var}(e_i) = \sigma^2 (1 - h_{ii})$. Dividing by $s\sqrt{1 - h_{ii}}$ using $s^2 = \mathbf{e}^{\top}\mathbf{e} / (N_1 - p)$ defines the internally standardized residual $r_i$, the externally studentized (leave-one-out deleted) residual $t_i$, and Cook's distance $D_i$:
 #
 # $$
 # r_i = \frac{e_i}{s\sqrt{1 - h_{ii}}}, \qquad t_i = r_i \sqrt{\frac{N_1 - p - 1}{N_1 - p - r_i^2}}, \qquad D_i = \frac{r_i^2}{p}\frac{h_{ii}}{1 - h_{ii}}. \tag{11.6}
@@ -217,8 +231,8 @@ print(f"Reactor max Cook's D at std_order {int(fac16.loc[int(np.argmax(cooks_scr
 
 # %% [markdown]
 # > **Numerical Watch-Outs:**
-# > - **Auditing logs before augmenting:** In `reactor_2k4.csv`, `std_order = 11` exhibits $\lvert t_{11}\rvert > 4.7$ and Cook's distance $D_{11} > 0.43$. Running `optimal.augment` on the unverified matrix $\mathbf{X}_1$ treats the false $-1$ temperature entry as exact, locking bias into the combined regression and wasting Stage-2 runs.
-# > - **Minimum-run de-aliasing versus Variance Inflation Factors (VIF):** Although $N_2 = 2$ extra runs suffice algebraically to lift $\operatorname{rank}(\mathbf{X})$ from $5$ to $7$, two runs leave strong residual collinearity among $AD$, $CG$, and $EF$. Using $N_2 = 4$ to $6$ runs keeps off-diagonal correlations below $0.45$ and cuts standard-error multipliers in half.
+# > - **Auditing logs before augmenting:** In `reactor_2k4.csv`, `std_order = 11` exhibits $\lvert t_{11}\rvert = 3.30$ ( $t_{11} = +3.301$ ) and Cook's distance $D_{11} = 0.52$ ( $0.5215$ ) on the initial 4-term fit. Running `optimal.augment` on the unverified matrix $\mathbf{X}_1$ treats the false $-1$ temperature entry as exact, inflating residual error and misrepresenting the true column geometry before Stage 2 even begins.
+# > - **Minimum-run de-aliasing versus Variance Inflation Factors (VIF):** For any non-intercept parameter $\beta_j$, the *Variance Inflation Factor* $\mathrm{VIF} _j = [\mathbf{R} _{XX}^{-1}] _{jj} \ge 1$ (where $\mathbf{R}_{XX}$ is the correlation matrix among non-intercept columns) measures the factor by which collinearity multiplies $\operatorname{Var}(\hat{\beta}_j)$ relative to an orthogonal design of the same column spread. Although $N_2 = 2$ extra runs suffice algebraically to lift $\operatorname{rank}(\mathbf{X})$ from $5$ to $7$, two runs leave large VIFs among $AD$, $CG$, and $EF$. Using $N_2 = 4$ to $8$ runs drives VIFs down into a well-conditioned regime and cuts standard-error multipliers substantially.
 # > - **Full fold-over trap on Resolution IV fractions:** Calling `fractional.fold_over(d_coat)` without specifying `factors="A"` negates all seven columns simultaneously; because $I = ADEF = ACDG$ are even-length words, $(-1)^4 = +1$ leaves $AD = CG = EF$ completely confounded even after spending $16$ extra runs. Always verify `np.linalg.matrix_rank` on the target model before executing Stage 2 in the plant.
 # > - **Omitting the block indicator between stages:** Whenever Stage 2 runs days later or on a new raw-material batch, include the block column $\mathbf{b}$ from Equation (11.1) in `linmod.fit`; otherwise any mean shift $\delta$ between stages leaks directly into the pure-quadratic curvature estimates unless Equation (11.5) holds identically.
 
@@ -243,10 +257,11 @@ for label, Z_cand in [
 ]:
     M_sub = submodel_matrix(Z_cand)
     rk = np.linalg.matrix_rank(M_sub)
-    se_str = "inestimable"
+    se_str = "inestimable (VIF = inf)"
     if rk == len(target_terms):
         se_factors = np.sqrt(np.diag(np.linalg.inv(M_sub.T @ M_sub)))[4:]
-        se_str = f"SE/sigma for (AD, CG, EF) = {np.round(se_factors, 3).tolist()}"
+        vifs_2fi = np.diag(np.linalg.inv(np.corrcoef(M_sub[:, 1:].T)))[3:]
+        se_str = f"SE/sigma = {np.round(se_factors, 3).tolist()} | VIF = {np.round(vifs_2fi, 2).tolist()}"
     print(f"{label:<38}: rank {rk}/7 | {se_str}")
 
 assert np.linalg.matrix_rank(submodel_matrix(Z_full_fold)) == 5
@@ -285,31 +300,33 @@ for a_val in alphas:
     ccd_deff.append(optimal.d_efficiency(X_tot, t2_2d, X_rot_ref))
 
 fig, axes = figure(1, 2)
+leg_kw = {"frameon": True, "facecolor": "white", "framealpha": 0.92, "edgecolor": "#cccccc"}
 
 im = axes[0].imshow(C_split, cmap=JOSEY_CMAP, vmin=0.0, vmax=1.0, aspect="equal")
 cbar = fig.colorbar(im, ax=axes[0], pad=0.02)
-cbar.set_label("Absolute column correlation |r| (-)")
+cbar.set_label(r"Absolute column correlation $|r|$ (-)")
 eff_labels = target_terms[1:]
 axes[0].set_xticks(range(n_eff))
 axes[0].set_xticklabels(eff_labels)
 axes[0].set_yticks(range(n_eff))
 axes[0].set_yticklabels(eff_labels)
 axes[0].minorticks_off()
-axes[0].plot([-0.5, n_eff - 0.5], [-0.5, n_eff - 0.5], color=COLORS["ink"], lw=1.1)
-axes[0].text(3.35, 0.35, "Upper: Stage 1\n(16 runs)", fontsize=7.8, fontweight="bold", color=COLORS["ink"], ha="center")
-axes[0].text(1.45, 4.85, "Lower: +4 runs\n(20 runs)", fontsize=7.8, fontweight="bold", color="white", ha="center")
+axes[0].plot([-0.5, n_eff - 0.5], [-0.5, n_eff - 0.5], color="white", lw=1.2)
+tag_box = {"boxstyle": "round,pad=0.24", "facecolor": "white", "alpha": 0.90, "edgecolor": "#cccccc"}
+axes[0].text(3.45, 0.55, "Upper: Stage 1\n(16 runs)", fontsize=7.8, fontweight="bold", color=COLORS["ink"], ha="center", va="center", bbox=tag_box)
+axes[0].text(1.45, 4.75, "Lower: +4 runs\n(20 runs)", fontsize=7.8, fontweight="bold", color=COLORS["ink"], ha="center", va="center", bbox=tag_box)
 axes[0].set_xlabel("Coating adhesion model terms (-)")
 axes[0].set_ylabel("Coating adhesion model terms (-)")
 panel_label(axes[0], "(a)", "Alias correlation split matrix")
 
-axes[1].plot(alphas, blk_corr, color=COLORS["crimson"], lw=1.8, label="Max |corr(block, x_i^2)|")
-axes[1].plot(alphas, ccd_deff, color=COLORS["cobalt"], lw=1.8, label="D-eff vs rotatable CCD")
-axes[1].axvline(alpha_orth, color=COLORS["indigo"], ls="--", lw=1.3, label=f"Orthogonal alpha = {alpha_orth:.3f}")
-axes[1].axvline(np.sqrt(2.0), color=COLORS["muted"], ls=":", lw=1.2, label="Rotatable alpha = 1.414")
-axes[1].set_xlabel("Stage-2 axial distance alpha (coded units)")
+axes[1].plot(alphas, blk_corr, color=COLORS["crimson"], lw=1.8, label=r"Max $|\mathrm{corr}(\mathbf{b}, x_i^2)|$")
+axes[1].plot(alphas, ccd_deff, color=COLORS["cobalt"], lw=1.8, label=r"$D_{\mathrm{eff}}$ vs rotatable CCD")
+axes[1].axvline(alpha_orth, color=COLORS["indigo"], ls="--", lw=1.3, label=rf"Orthogonal $\alpha = {alpha_orth:.3f}$")
+axes[1].axvline(np.sqrt(2.0), color=COLORS["muted"], ls=":", lw=1.2, label=r"Rotatable $\alpha = 1.414$")
+axes[1].set_xlabel(r"Stage-2 axial distance $\alpha$ (coded units)")
 axes[1].set_ylabel("Correlation or D-efficiency (-)")
-axes[1].set_ylim(-0.04, 1.32)
-axes[1].legend(loc="center right")
+axes[1].set_ylim(-0.04, 1.44)
+axes[1].legend(loc="upper left", **leg_kw)
 panel_label(axes[1], "(b)", "Two-stage CCD block orthogonality")
 
 show_figure(fig, "ch11_sequential_dealiasing_and_ccd")
@@ -317,36 +334,46 @@ show_figure(fig, "ch11_sequential_dealiasing_and_ccd")
 # %% [markdown]
 # ### Workflow B: Diagnosing a Miscoded Plant Record Before Augmenting (`reactor_2k4.csv`)
 #
-# We now inspect the 16 factorial runs of `reactor_2k4.csv` (conversion yield in $\%$ across coded temperature $A$, reaction time $B$, catalyst loading $C$, and stirring rate $D$ ). Suppose an engineer notices elevated residual noise ( $s = 1.78\%$ ) on the reduced model $\{A, B, C, AC\}$ and proposes running $6$ follow-up experiments to tighten confidence intervals. Before approving Stage 2, we run `analysis.residual_diagnostics` and `analysis.miscoded_run_effect`.
+# We now inspect the 16 factorial runs of `reactor_2k4.csv` (conversion yield in $\%$ across coded temperature $A$, reaction time $B$, catalyst loading $C$, and stirring rate $D$, generated by `models.reactor_yield` with true factorial effects $A = +12\%, B = +6\%, C = -4\%, D = +2\%, AC = +8\%$ ). Suppose an engineer fits the initial 4-term model $\{A, B, C, AC\}$, notices elevated residual noise ( $s = 1.778\%$ ) and omits the modest stirring effect $D$, and proposes running $6$ follow-up experiments. Before approving Stage 2, we inspect the leave-one-out diagnostics from Cell 6, verify the logbook on `std_order = 11` via `analysis.miscoded_run_effect`, and refit the complete 5-term active model `{A, B, C, D, AC}` before and after correcting the misrecorded temperature entry.
 
 # %%
 # Compare recorded vs corrected temperature on std_order 11 (0-based index 10 in sorted std_order 1..16)
 fault_idx = int(np.argmax(diag_lib["cooks_distance"]))
 Xc = Xr.copy()
-Xc[fault_idx, 0] *= -1.0  # True executed temperature level was +1, recorded as -1
+Xc[fault_idx, 0] *= -1.0  # True executed temperature level was +1, recorded in logbook as -1
 
-fit_fixed = analysis.fit_terms(Xc, yr, ["A", "B", "C", "AC"])
+active_5 = ["A", "B", "C", "D", "AC"]
+fit_bad_5 = analysis.fit_terms(Xr, yr, active_5)
+fit_fixed_5 = analysis.fit_terms(Xc, yr, active_5)
+diag_fixed_5 = analysis.residual_diagnostics(fit_fixed_5, run_order=fac16["run_order"].to_numpy())
 mis_report = analysis.miscoded_run_effect(Xr, yr, run=fault_idx, factor=0)
 
-assert fit_fixed["s2"] < 0.50 * fit_bad["s2"]
+# Also evaluate restoring exact orthogonality by adding 1 Stage-2 run at the missed (-1, +1, -1, +1) corner
+assert fit_fixed_5["s2"] < 0.58 * fit_bad_5["s2"]
+assert diag_fixed_5["cooks_distance"][fault_idx] < 0.08
+
+corr_exec = float(np.max(np.abs(np.corrcoef(fit_fixed_5["X"][:, 1:].T) - np.eye(len(active_5)))))
+corr_plan = float(np.max(np.abs(np.corrcoef(fit_bad_5["X"][:, 1:].T) - np.eye(len(active_5)))))
 
 rows_comp = []
-for idx_t, nm in enumerate(fit_bad["names"]):
+for idx_t, nm in enumerate(fit_bad_5["names"]):
     eff_scale = 1.0 if nm == "I" else 2.0
     rows_comp.append(
         (
             nm,
-            eff_scale * fit_bad["coef"][idx_t],
-            eff_scale * fit_bad["se"][idx_t],
-            eff_scale * fit_fixed["coef"][idx_t],
-            eff_scale * fit_fixed["se"][idx_t],
+            eff_scale * fit_bad_5["coef"][idx_t],
+            eff_scale * fit_bad_5["se"][idx_t],
+            eff_scale * fit_fixed_5["coef"][idx_t],
+            eff_scale * fit_fixed_5["se"][idx_t],
         )
     )
 
 table(rows_comp, ["Term", "Recorded est (%)", "Recorded SE (%)", "Corrected est (%)", "Corrected SE (%)"], fmt="%.3f")
-print(f"Residual SD s: recorded = {fit_bad['sigma']:.3f} % -> corrected = {fit_fixed['sigma']:.3f} % (true simulator sigma = 1.50 %)")
+print(f"5-term residual SD s : recorded = {fit_bad_5['sigma']:.3f} % -> corrected = {fit_fixed_5['sigma']:.3f} % (4-term: {fit_bad['sigma']:.3f} % -> {analysis.fit_terms(Xc, yr, ['A', 'B', 'C', 'AC'])['sigma']:.3f} %)")
+print(f"Run 11 diagnostics   : 4-term t_11 = {diag_lib['studentized_external'][fault_idx]:+.3f}, D_11 = {diag_lib['cooks_distance'][fault_idx]:.4f} -> corrected 5-term t_11 = {diag_fixed_5['studentized_external'][fault_idx]:+.3f}, D_11 = {diag_fixed_5['cooks_distance'][fault_idx]:.4f}")
+print(f"Max off-diagonal |r| : falsely assumed logbook = {corr_plan:.3f} vs actual executed table (duplicated corner 12) = {corr_exec:.3f}")
 
-# Build Figure 2: (a) Studentized residuals & Cook's D across std_order; (b) Factorial effects before/after record fix
+# Build Figure 2: (a) Studentized residuals & Cook's D across std_order; (b) 5-term factorial effects before/after record fix
 std_orders = fac16["std_order"].to_numpy()
 t_ext = diag_lib["studentized_external"]
 cooks_d = diag_lib["cooks_distance"]
@@ -354,27 +381,27 @@ cooks_d = diag_lib["cooks_distance"]
 fig, axes = figure(1, 2)
 
 axes[0].axhline(0.0, color=COLORS["muted"], lw=0.8)
-axes[0].axhline(3.0, color=COLORS["crimson"], ls="--", lw=1.1, label="|t_i| = 3 threshold")
+axes[0].axhline(3.0, color=COLORS["crimson"], ls="--", lw=1.1, label=r"$|t_i| = 3$ threshold")
 axes[0].axhline(-3.0, color=COLORS["crimson"], ls="--", lw=1.1)
 for so, ti, di in zip(std_orders, t_ext, cooks_d):
     col = COLORS["carmine"] if so == 11 else COLORS["cobalt"]
     axes[0].plot([so, so], [0.0, ti], color=col, lw=1.3, zorder=2)
-axes[0].scatter(std_orders, t_ext, s=55 + 420 * cooks_d, c=[COLORS["carmine"] if so == 11 else COLORS["cobalt"] for so in std_orders], edgecolor="white", lw=0.9, zorder=3, label="Size ~ Cook's D_i")
-axes[0].annotate(f"std_order 11\nt = {t_ext[fault_idx]:.2f}, D = {cooks_d[fault_idx]:.2f}", xy=(11, t_ext[fault_idx]), xytext=(4.3, 4.1), arrowprops={"arrowstyle": "->", "color": COLORS["carmine"], "lw": 1.1}, fontsize=8.3, fontweight="bold", color=COLORS["carmine"])
+axes[0].scatter(std_orders, t_ext, s=55 + 420 * cooks_d, c=[COLORS["carmine"] if so == 11 else COLORS["cobalt"] for so in std_orders], edgecolor="white", lw=0.9, zorder=3, label=r"Size $\propto$ Cook's $D_i$")
+axes[0].annotate(r"std_order 11" + "\n" + rf"$t = {t_ext[fault_idx]:.2f},\; D = {cooks_d[fault_idx]:.2f}$", xy=(11, t_ext[fault_idx]), xytext=(3.8, 4.1), arrowprops={"arrowstyle": "->", "color": COLORS["carmine"], "lw": 1.1}, fontsize=8.3, fontweight="bold", color=COLORS["carmine"])
 axes[0].set_xlabel("Standard order run index (-)")
-axes[0].set_ylabel("Externally studentized residual t_i (-)")
+axes[0].set_ylabel(r"Externally studentized residual $t_i$ (-)")
 axes[0].set_xticks([1, 4, 8, 11, 14, 16])
 axes[0].set_ylim(-3.8, 6.2)
-axes[0].legend(loc="lower left")
+axes[0].legend(loc="lower left", **leg_kw)
 panel_label(axes[0], "(a)", "Influence audit of reactor_2k4")
 
-eff_terms = ["A (Temp)", "B (Time)", "C (Cat)", "AC (T x Cat)"]
+eff_terms = ["A (Temp)", "B (Time)", "C (Cat)", "D (Stir)", "AC (T x Cat)"]
 y_pos = np.arange(len(eff_terms))
-est_bad = 2.0 * fit_bad["coef"][1:]
-ci_bad = 2.0 * (fit_bad["ci"][1:, 1] - fit_bad["coef"][1:])
-est_fix = 2.0 * fit_fixed["coef"][1:]
-ci_fix = 2.0 * (fit_fixed["ci"][1:, 1] - fit_fixed["coef"][1:])
-true_eff = np.array([12.0, 6.0, -4.0, 8.0])  # 2 * beta from models.reactor_yield (beta = 6, 3, -2, +4)
+est_bad = 2.0 * fit_bad_5["coef"][1:]
+ci_bad = 2.0 * (fit_bad_5["ci"][1:, 1] - fit_bad_5["coef"][1:])
+est_fix = 2.0 * fit_fixed_5["coef"][1:]
+ci_fix = 2.0 * (fit_fixed_5["ci"][1:, 1] - fit_fixed_5["coef"][1:])
+true_eff = np.array([12.0, 6.0, -4.0, 2.0, 8.0])  # 2 * beta from models.reactor_yield (beta = 6, 3, -2, +1, +4)
 
 axes[1].errorbar(est_bad, y_pos + 0.14, xerr=ci_bad, fmt="s", color=COLORS["crimson"], capsize=3.5, label="Recorded log (miscoded)")
 axes[1].errorbar(est_fix, y_pos - 0.14, xerr=ci_fix, fmt="o", color=COLORS["cobalt"], capsize=3.5, label="Corrected log (run 11 fixed)")
@@ -383,20 +410,20 @@ axes[1].axvline(0.0, color=COLORS["muted"], lw=0.8, ls=":")
 axes[1].set_yticks(y_pos)
 axes[1].set_yticklabels(eff_terms)
 axes[1].set_xlabel("Estimated factorial effect on yield (%)")
-axes[1].set_xlim(-9.5, 17.5)
-axes[1].set_ylim(-0.55, 4.35)
-axes[1].legend(loc="upper left")
-panel_label(axes[1], "(b)", "Effect bias vs 95% confidence bars")
+axes[1].set_xlim(-7.5, 16.5)
+axes[1].set_ylim(-0.55, 5.75)
+axes[1].legend(loc="upper left", **leg_kw)
+panel_label(axes[1], "(b)", "5-term precision after logbook fix")
 
 show_figure(fig, "ch11_reactor_fault_diagnosis")
 
 # %% [markdown]
 # ### How to Read Figures 1 and 2
 #
-# - **Figure 1(a)** combines two $6 \times 6$ correlation matrices across `{A, D, F, AD, CG, EF}` into one split heatmap. Above the diagonal (Stage 1, $16$ runs), the dark carmine $3 \times 3$ corner block confirms $\lvert r \rvert = 1.00$ among `AD`, `CG`, and `EF` — complete confounding. Below the diagonal (after adding $4$ D-optimal binary runs, $20$ runs total), off-diagonal correlations drop below $0.80$, making all three interactions individually estimable without a 16-run fold-over.
+# - **Figure 1(a)** combines two $6 \times 6$ correlation matrices across `{A, D, F, AD, CG, EF}` into one split heatmap. Above the diagonal (Stage 1, $16$ runs), the dark carmine $3 \times 3$ corner block confirms $\lvert r \rvert = 1.00$ among `AD`, `CG`, and `EF` — complete confounding. Below the diagonal (after adding $4$ D-optimal binary runs, $20$ runs total), off-diagonal correlations drop below $0.80$ (with finite $\mathrm{VIF} = 2.33$ to $3.43$ ), making all three interactions individually estimable without a 16-run fold-over.
 # - **Figure 1(b)** plots the worst-case block-to-quadratic correlation $\max_l \lvert\operatorname{Corr}(\mathbf{b}, x_l^2)\rvert$ (crimson) and per-run D-efficiency (cobalt) as Stage-2 axial distance $\alpha$ varies from $0.85$ to $1.75$ for $N_1 = 7, N_2 = 6$. The correlation hits an exact V-shaped zero at $\alpha_{\text{orth}} = \sqrt{12/7} \approx 1.309$, where D-efficiency remains above $90\%$ of the rotatable design.
-# - **Figure 2(a)** displays externally studentized deleted residuals $t_i$ against standard order for `reactor_2k4.csv`, with marker area proportional to Cook's distance $D_i$. Run 11 stands at $t_{11} = +3.30$ and $D_{11} = 0.52$ (outside the $\pm 3$ band), whereas all other 15 runs lie peacefully inside $[-1.4, +1.2]$.
-# - **Figure 2(b)** compares $95\%$ effect intervals ( $\Delta\text{yield}$ in $\%$ ) before and after correcting Run 11's temperature sign against the true generating effects of `models.reactor_yield` ( $+12\%, +6\%, -4\%, +8\%$ ). The single miscoded temperature level biased $\hat{A}$ downward by nearly $2\%$ and $\widehat{AC}$ downward by $3\%$ while doubling interval widths; correcting the logbook restores both accuracy and precision at zero experimental cost.
+# - **Figure 2(a)** displays externally studentized deleted residuals $t_i$ against standard order for the initial reduced fit on `reactor_2k4.csv`, with marker area proportional to Cook's distance $D_i$. Run 11 stands out at $t_{11} = +3.30$ and $D_{11} = 0.52$ (outside the $\pm 3$ dashed threshold), whereas all other $15$ runs fall inside $[-1.4, +1.2]$.
+# - **Figure 2(b)** compares $95\%$ confidence intervals across all five active effects of `models.reactor_yield` ( $+12\%, +6\%, -4\%, +2\%, +8\%$ ) before and after correcting Run 11's recorded temperature from $-1$ to $+1$. Notice why the point estimates themselves shifted by less than $0.7\%$: on `std_order = 11`, catalyst level was $C = -1$, so the strong positive temperature main effect ( $+6 x_A$ ) and positive temperature-by-catalyst interaction ( $+4 x_A x_C = -4 x_A$ ) partially cancelled, producing only a $4\%$ true yield jump between $x_A = -1$ and $x_A = +1$ (versus a $20\%$ jump had the miscoding occurred at $C = +1$ ). Instead, the true diagnostic win is precision and structural honesty: fixing the logbook entry eliminates the $t_{11} = +3.30$ outlier (reducing $D_{11}$ from $0.52$ down to $0.067 < 0.08$ ), exposes the mild collinearity ( $\max \lvert r \rvert = 0.126$ ) created when Run 11 duplicated corner `std_order = 12` (which a single replacement run at the skipped $(-1, +1, -1, +1)$ corner restores to exact $0.000$ orthogonality), and shrinks residual SD and every $95\%$ confidence interval width by roughly $25\%$ to $30\%$ while keeping all five true generating effects `(12, 6, -4, 2, 8)` cleanly inside their tightened intervals.
 
 # %% [markdown]
 # ## 5. Engineering Interpretation, Failure Modes, Summary, and Self-Check
@@ -419,15 +446,17 @@ show_figure(fig, "ch11_reactor_fault_diagnosis")
 # <details>
 # <summary><strong>Self-Check Question 1: Why does folding over on a single factor A break length-4 defining words involving A whereas reversing all factors does not?</strong></summary>
 #
-# A length-4 word such as $I = ADCF$ is the product of four factor columns. Negating *all* columns multiplies the product by $(-1)^4 = +1$, so Stage 2 obeys the exact same relation $I = +ADCF$ and $AD$ remains equal to $CF$. Negating *only* column $A$ multiplies any word containing $A$ by $(-1)^1 = -1$, turning $I = +ADCF$ in Stage 1 into $I = -ADCF$ in Stage 2; averaging and differencing the two blocks cleanly separates $AD$ from $CF$.
+# A length-4 word such as $I = ACDG$ is the product of four factor columns. Negating *all* columns multiplies the product by $(-1)^4 = +1$, so Stage 2 obeys the exact same relation $I = +ACDG$ and $AD$ remains equal to $CG$. Negating *only* column $A$ multiplies any word containing $A$ by $(-1)^1 = -1$, turning $I = +ACDG$ in Stage 1 into $I = -ACDG$ in Stage 2; averaging and differencing the two blocks cleanly separates $AD$ from $CG$.
 # </details>
-#
+
+# %% [markdown]
 # <details>
 # <summary><strong>Self-Check Question 2: For a k = 3 sequential CCD with Stage 1 running a full 2^3 cube plus 4 center points (N1 = 12) and Stage 2 running 6 axial points plus 2 center points (N2 = 8), what axial distance gives orthogonal blocking?</strong></summary>
 #
 # Here $n_F = 8$, $N_1 = 8 + 4 = 12$, and $N_2 = 6 + 2 = 8$. Substituting into Equation (11.5) gives $\alpha_{\text{orth}} = \sqrt{\frac{8 \times 8}{2 \times 12}} = \sqrt{\frac{64}{24}} = \sqrt{\frac{8}{3}} \approx 1.6330$. Check average squared coordinates: Block 1 has $8 / 12 = 2/3$, and Block 2 has $2(8/3) / 8 = 2/3$.
 # </details>
-#
+
+# %% [markdown]
 # <details>
 # <summary><strong>Self-Check Question 3: Why is the externally studentized residual t_i far more sensitive than the raw residual e_i for catching a single miscoded run in a 16-run factorial?</strong></summary>
 #

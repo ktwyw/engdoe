@@ -285,7 +285,7 @@ def test_power_robust_sequential_spacefilling_edges():
 
 
 def test_lazy_plotting_attribute_and_datasets():
-    assert engdoe.__version__ == "1.0.0"
+    assert engdoe.__version__ == "1.1.0"
     assert "plotting" in engdoe.__all__
     pl = engdoe.plotting
     assert hasattr(pl, "use_style") and hasattr(pl, "panel_label")
@@ -294,3 +294,44 @@ def test_lazy_plotting_attribute_and_datasets():
     assert datasets.available() == sorted(datasets.INFO)
     with pytest.raises(KeyError):
         datasets.path("nope.csv")
+
+
+def test_v110_edge_guards_and_csv_closure():
+    # 1. Singular quadratic matrix B raises informative LinAlgError in canonical_analysis
+    ccd2 = rsm.central_composite(2, "rotatable", 3)
+    y_planar = 10.0 + 2.0 * ccd2["X"][:, 0] - 1.5 * ccd2["X"][:, 1] + 3.0 * ccd2["X"][:, 0] ** 2
+    r_planar = rsm.second_order_fit(ccd2["X"], y_planar)
+    with pytest.raises(np.linalg.LinAlgError, match="singular"):
+        rsm.canonical_analysis(r_planar)
+
+    # 2. Lowercase & out-of-range factor validation in fractional.fold_over and projection
+    d_fr = fractional.design(5, 2, ["D=AB", "E=AC"])
+    assert np.array_equal(fractional.fold_over(d_fr, ["a"]), fractional.fold_over(d_fr, ["A"]))
+    assert np.array_equal(fractional.projection(d_fr, ["a", "c"]), fractional.projection(d_fr, ["A", "C"]))
+    with pytest.raises(ValueError):
+        fractional.fold_over(d_fr, ["Z"])
+
+    # 3. Slice-indexed transmitted_variance handles colliding custom letters without string ambiguity
+    Xc = factorial.full_factorial(2)
+    Xn = factorial.full_factorial(2)
+    cr = robustdesign.crossed_array(Xc, Xn)
+    C_mat, N_mat = cr["X"][:, :2], cr["X"][:, 2:]
+    y_cn = 5.0 + 2.0 * C_mat[:, 0] - 1.0 * C_mat[:, 1] + 3.0 * N_mat[:, 0] + 1.5 * C_mat[:, 0] * N_mat[:, 1]
+    rmod = robustdesign.response_model(C_mat, N_mat, y_cn, letters=["A", "AB", "BC", "C"])
+    tv = robustdesign.transmitted_variance(rmod, [1.0, -1.0], sigma_noise=[1.0, 2.0])
+    assert tv["mean"] == pytest.approx(8.0, abs=1e-12)
+    assert tv["noise_slopes"] == pytest.approx([3.0, 1.5], abs=1e-12)
+    assert tv["variance"] == pytest.approx(3.0**2 + (1.5 * 2.0) ** 2, abs=1e-12)
+
+    # 4. Unreplicated 2-way ANOVA table prints blank instead of 'nan' for 0-df error MS
+    tbl_unrep = anova.table(anova.two_way([10.0, 12.0, 14.0, 19.0], [0, 0, 1, 1], [0, 1, 0, 1], model="mixed"))
+    assert "nan" not in tbl_unrep.lower()
+
+    # 5. coating_mixture.csv closes all non-fault blends to 1.000 exactly while keeping blend 7 at 0.980
+    lines = datasets.path("coating_mixture.csv").read_text(encoding="utf-8").splitlines()
+    data_rows = [ln.split(",") for ln in lines if not ln.startswith("#")][1:]
+    for row in data_rows:
+        b_id = int(row[0])
+        s = sum(float(v) for v in row[1:4])
+        expected = 0.980 if b_id == 7 else 1.000
+        assert s == pytest.approx(expected, abs=1e-12)

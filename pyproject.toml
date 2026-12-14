@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "engdoe"
-version = "1.0.0"
+version = "1.1.0"
 description = "Design of Experiments from scratch in pure NumPy: factorial and fractional designs, Lenth and Box-Meyer inference, screening, response surfaces, ridge analysis, optimal and mixture designs, split-plot and mixed-effects ANOVA, Taguchi and combined-array robust design, power, and Sobol/LHS computer experiments, with 206 validation checks and 40 executed Jupyter notebooks."
 readme = "README.md"
 requires-python = ">=3.10"

@@ -27,6 +27,14 @@
 # %% [markdown]
 # ## 2. Physical Principles and Mathematical Formulation
 #
+# ### Deciding Between Fixed and Random Factors: A Three-Question Checklist
+#
+# Before writing down an ANOVA denominator, classify every experimental factor using three practical engineering questions:
+#
+# 1. **If you repeated the study next month, would you use the exact same levels?** Setting an oven controller back to $150, 165, 180\text{ }^\circ\text{C}$ reproduces the exact same levels (*fixed*), whereas sampling four incoming railcars of polypropylene pellets draws four *new* railcars from the vendor's stream (*random*).
+# 2. **Do you care about differences between specific tested units, or the variance across the population they came from?** Ranking Supplier A against Supplier B targets specific level shifts $\tau_i - \tau_{i'}$ (*fixed*), whereas auditing shift operators or raw-material lots targets the variance component $\sigma_\tau^2$ across all operators or lots (*random*).
+# 3. **Must your engineering decision generalize to unseen units outside the experiment?** Selecting a cure temperature that works across *all future catalyst lots* requires treating the tested catalyst lots as *random* so lot-by-temperature variability enters the standard error of the temperature comparison.
+#
 # ### One-Way Random Effects and Intraclass Correlation
 #
 # Let $a$ levels be drawn at random from an infinite population of lots, with $n_i$ observations in lot $i$ ( $N = \sum_{i=1}^a n_i$ ). The one-way random-effects (variance-components) model is
@@ -35,7 +43,16 @@
 # y_{ij} = \mu + \tau_i + \varepsilon_{ij}, \qquad \tau_i \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, \sigma_\tau^2), \qquad \varepsilon_{ij} \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, \sigma^2), \tag{12.1}
 # $$
 #
-# with $\tau_i$ and $\varepsilon_{ij}$ mutually independent. Marginalizing over the random lot offset $\tau_i$ yields total variance $\operatorname{Var}(y_{ij}) = \sigma_\tau^2 + \sigma^2$ and positive equicorrelation among measurements from the *same* lot ( $j \neq j'$ ):
+# with $\tau_i$ and $\varepsilon_{ij}$ mutually independent. Why are two measurements $y_{ij}$ and $y_{ij'}$ ( $j \neq j'$ ) taken from the *same* random lot $i$ positively correlated even though their analytical measurement errors $\varepsilon_{ij}$ and $\varepsilon_{ij'}$ are independent? Expanding their covariance via bilinearity shows that both observations share the exact same random lot realization $\tau_i$:
+#
+# $$
+# \begin{aligned}
+# \operatorname{Cov}(y_{ij}, y_{ij'}) &= \operatorname{Cov}\left(\mu + \tau_i + \varepsilon_{ij},  \mu + \tau_i + \varepsilon_{ij'}\right) \\
+# &= \operatorname{Var}(\tau_i) + \operatorname{Cov}(\tau_i, \varepsilon_{ij'}) + \operatorname{Cov}(\varepsilon_{ij}, \tau_i) + \operatorname{Cov}(\varepsilon_{ij}, \varepsilon_{ij'}) = \sigma_\tau^2 + 0 + 0 + 0 = \sigma_\tau^2.
+# \end{aligned}
+# $$
+#
+# Dividing this shared between-lot covariance $\sigma_\tau^2$ by the total marginal variance $\operatorname{Var}(y_{ij}) = \sigma_\tau^2 + \sigma^2$ defines the **intraclass correlation coefficient** ( $\mathrm{ICC}$ ):
 #
 # $$
 # \mathrm{ICC} = \operatorname{Corr}(y_{ij}, y_{ij'}) = \frac{\sigma_\tau^2}{\sigma_\tau^2 + \sigma^2}, \qquad \mathbb{E}[MS_A] = \sigma^2 + n_0 \sigma_\tau^2, \qquad n_0 = \frac{N - \frac{1}{N}\sum_{i=1}^a n_i^2}{a - 1}. \tag{12.2}
@@ -57,7 +74,15 @@
 # - **All random:** $\tau_i \sim \mathcal{N}(0, \sigma_\tau^2)$, $\beta_j \sim \mathcal{N}(0, \sigma_\beta^2)$, and $(\tau\beta) _{ij} \sim \mathcal{N}(0, \sigma_{\tau\beta}^2)$ independently.
 # - **Restricted mixed (A fixed, B random; Cornfield & Tukey 1956):** Fixed effects satisfy $\sum_{i=1}^a \tau_i = 0$, random lot main effects satisfy $\beta_j \sim \mathcal{N}(0, \sigma_\beta^2)$, and interaction profiles sum to zero across the exhaustive fixed set for every sampled lot $j$: $\sum_{i=1}^a (\tau\beta) _{ij} = 0$, with $\operatorname{Var}((\tau\beta) _{ij}) = \frac{a-1}{a}\sigma_{\tau\beta}^2$ and $\operatorname{Cov}((\tau\beta) _{ij}, (\tau\beta) _{i'j}) = -\frac{1}{a}\sigma_{\tau\beta}^2$ ( $i \neq i'$ ).
 #
-# Taking expectations of the cell-mean quadratic forms yields the three EMS regimes implemented in `anova.two_way`:
+# **Why restricted mixed-model interactions have negative covariance within a lot:** Imagine drawing $a$ independent Gaussian shocks $z_{1j}, \dots, z_{aj} \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, \sigma_{\tau\beta}^2)$ for lot $j$ and absorbing their within-lot average $\bar{z} _{\cdot j} = \frac{1}{a}\sum_{i=1}^a z_{ij}$ into the lot main effect $\beta_j$, leaving centered interaction deviations $(\tau\beta) _{ij} = z_{ij} - \bar{z} _{\cdot j}$ that sum to zero across all $a$ fixed temperatures. Because $(\tau\beta) _{1j} + \dots + (\tau\beta) _{aj} = 0$, if Lot $j$ happens to react unusually high at $150\text{ }^\circ\text{C}$, its remaining deviations at $165$ and $180\text{ }^\circ\text{C}$ must average out negative to balance the sum to zero. Algebraically, $\operatorname{Var}(z_{ij} - \bar{z} _{\cdot j}) = \left(1 - \frac{1}{a}\right)\sigma_{\tau\beta}^2 = \frac{a-1}{a}\sigma_{\tau\beta}^2$ and $\operatorname{Cov}(z_{ij} - \bar{z} _{\cdot j}, z_{i'j} - \bar{z} _{\cdot j}) = -\frac{1}{a}\sigma_{\tau\beta}^2$. (In Monte Carlo code such as Cell 9, if we start from raw draws of marginal standard deviation `sig_ab` and wish to preserve per-cell marginal variance $\sigma_{\text{cell}}^2$ after centering, we rescale the centered array by $\sqrt{a / (a - 1)}$; under the Cornfield-Tukey notation $\sigma_{\tau\beta}^2 \equiv \frac{a}{a-1}\operatorname{Var}((\tau\beta) _{ij})$, that rescaling simply sets $\sigma_{\tau\beta}^2 = \frac{a}{a-1}\sigma_{\text{cell}}^2$.)
+#
+# **A Three-Step Recipe for Deriving Expected Mean Squares:**
+# You do not need to expand tedious quadratic expectations by hand to obtain Equation (12.4) for a balanced $a \times b$ factorial with $n$ replicates; follow three mechanical steps for any effect row:
+# 1. **Collect candidate terms:** Write $\sigma^2$ plus every model term whose subscripts *contain* all subscripts of the row being evaluated (for row $A$ with subscript $i$, include $(\tau\beta) _{ij}$ and $\tau_i$; for row $AB$ with $ij$, include only $(\tau\beta) _{ij}$ ).
+# 2. **Attach sample-size multipliers:** Multiply each term by the level counts of all indices *absent* from its subscripts (e.g., $\tau_i$ lacks $j, k \to bn$; $(\tau\beta) _{ij}$ lacks $k \to n$ ), writing $\sum \tau_i^2 / (a - 1)$ for pure fixed terms and $\sigma_{(\cdot)}^2$ for terms containing any random index.
+# 3. **Apply fixed-summation cancellation:** Delete any interaction term whose *extra* subscripts (beyond the row's own subscripts) belong to *fixed* factors. For row $A$ ( $i$ ), $(\tau\beta) _{ij}$ has extra subscript $j$ (random $B$ ) $\to$ *kept*. For row $B$ ( $j$ ), $(\tau\beta) _{ij}$ has extra subscript $i$ (fixed $A$ ) $\to$ *deleted* because averaging over all $a$ fixed levels cancels $\sum_{i=1}^a (\tau\beta) _{ij} = 0$.
+#
+# Applying this three-step recipe produces the three EMS regimes implemented in `anova.two_way`:
 #
 # $$
 # \begin{aligned}
@@ -89,7 +114,11 @@
 #
 # ### Satterthwaite's Synthesized Denominator
 #
-# In three-factor random or mixed Gauge R&R studies ( $A \times B \times C$, all random), $\mathbb{E}[MS_A] = \sigma^2 + n\sigma_{ABC}^2 + cn\sigma_{AB}^2 + bn\sigma_{AC}^2 + bcn\sigma_A^2$. No single mean square isolates $\sigma^2 + n\sigma_{ABC}^2 + cn\sigma_{AB}^2 + bn\sigma_{AC}^2$, so one forms a linear combination $M_{\text{syn}} = \sum_{r=1}^m c_r MS_r$ (such as $MS_{AB} + MS_{AC} - MS_{ABC}$ ). Matching the first two moments of a scaled $\chi_{\hat{\nu}}^2 / \hat{\nu}$ variate using $\operatorname{Var}(MS_r) = 2(\mathbb{E}[MS_r])^2 / \nu_r$ gives Satterthwaite's (1946) effective degrees of freedom:
+# In three-factor random or mixed Gauge R&R studies ( $A \times B \times C$, all random), $\mathbb{E}[MS_A] = \sigma^2 + n\sigma_{ABC}^2 + cn\sigma_{AB}^2 + bn\sigma_{AC}^2 + bcn\sigma_A^2$. No single mean square isolates $\sigma^2 + n\sigma_{ABC}^2 + cn\sigma_{AB}^2 + bn\sigma_{AC}^2$, so one forms a linear combination $M_{\text{syn}} = \sum_{r=1}^m c_r MS_r$ (such as $MS_{AB} + MS_{AC} - MS_{ABC}$ ). How many effective degrees of freedom $\hat{\nu}_{\text{syn}}$ does $M_{\text{syn}}$ carry? Satterthwaite (1946) matched the first two moments of $M_{\text{syn}}$ to a single scaled chi-square random variable $Y \sim (\mu_{\text{syn}} / \hat{\nu} _{\text{syn}})\chi_{\hat{\nu} _{\text{syn}}}^2$ in three lines:
+#
+# 1. Because $\mathbb{E}[\chi_\nu^2] = \nu$ and $\operatorname{Var}(\chi_\nu^2) = 2\nu$, a single scaled chi-square variable satisfies $\operatorname{Var}(Y) = 2\mu_{\text{syn}}^2 / \hat{\nu} _{\text{syn}}$, or $\hat{\nu} _{\text{syn}} = 2\mu_{\text{syn}}^2 / \operatorname{Var}(M_{\text{syn}})$.
+# 2. Each independent constituent mean square obeys $MS_r \sim (\mu_r / \nu_r)\chi_{\nu_r}^2$ with $\operatorname{Var}(MS_r) = 2\mu_r^2 / \nu_r$, so independence gives $\operatorname{Var}(M_{\text{syn}}) = \sum_{r=1}^m c_r^2 \operatorname{Var}(MS_r) = 2\sum_{r=1}^m (c_r \mu_r)^2 / \nu_r$.
+# 3. Canceling the factor of $2$ and substituting observed $MS_r$ for $\mu_r$ yields Satterthwaite's degrees-of-freedom estimator:
 #
 # $$
 # M_{\text{syn}} = \sum_{r=1}^{m} c_r MS_r, \qquad \hat{\nu}_{\text{syn}} = \frac{\left(\sum_{r=1}^{m} c_r MS_r\right)^2}{\sum_{r=1}^{m} \dfrac{(c_r MS_r)^2}{\nu_r}}. \tag{12.7}
@@ -205,8 +234,15 @@ print("Two-way mixed ANOVA table (A = cure temperature fixed, B = catalyst lot r
 print(an.table(lib_mix))
 
 # %% [markdown]
+# **Walking Through the Printed Mixed-Model ANOVA Table:**
+# Read the `expected MS` column of the table printed above from bottom to top to see why mixed-model inference reverses naive fixed-effects conclusions:
+# - **Repeatability error (`error`):** With $df = 24$ and $MS_E = 0.4217\text{ }\mu\text{m}^2$, this row measures panel-to-panel coating thickness variance inside the same cure run and catalyst jar ( $\hat{\sigma} = \sqrt{0.4217} = 0.65\text{ }\mu\text{m}$ ).
+# - **Temperature-by-lot interaction (`AB`):** With $df = 6$, $MS_{AB} = 23.444$, and $F = 23.444 / 0.4217 = 55.595$ ( $p < 10^{-4}$ ), different catalyst lots exhibit markedly different sensitivity to cure temperature ( $\hat{\sigma}_{\tau\beta}^2 = (23.444 - 0.4217)/3 = 7.674\text{ }\mu\text{m}^2$ ).
+# - **Random catalyst lot main effect (`B`):** With $df = 3$, $MS_B = 19.689$, and $F = 19.689 / 0.4217 = 46.689$ ( $p < 10^{-4}$ ), under the restricted model each lot's three-temperature average thickness varies substantially across jars ( $\hat{\sigma}_\beta^2 = (19.689 - 0.4217)/9 = 2.141\text{ }\mu\text{m}^2$ ).
+# - **Fixed cure temperature main effect (`A`):** With $df = 2$ and $MS_A = 59.601$, the valid mixed ratio is $F_{\text{mixed}} = 59.601 / 23.444 = 2.542$ on $(2, 6)$ df ( $p = 0.1586$ ). Had we treated the four catalyst jars as fixed (`model="fixed"` in Cell 8 below), software would divide $MS_A$ by $MS_E$ and report $F_{\text{fixed}} = 59.601 / 0.4217 = 141.33$ on $(2, 24)$ df ( $p < 10^{-13}$ ). That huge fixed-effects $F$ only says temperature shifted thickness *averaged over these exact four jars*. Dividing by $MS_{AB} = 23.444$ asks whether the mean temperature trend stands out above lot-to-lot slope swings across *future* incoming catalyst lots—and with only $b = 4$ lots sampled, $p = 0.1586$ warns rightly that four lots are too noisy to guarantee a universal plant-wide temperature gain.
+#
 # > **Numerical Watch-Outs:**
-# > - **Negative method-of-moments variance estimates and truncation bias:** Whenever true $\sigma_\tau^2$ is small or $a$ is modest, random sampling fluctuations allow $MS_A < MS_E$, making the raw moment estimator $(MS_A - MS_E)/n$ negative. Truncating at zero (`max(0.0, ...)`, as in `engdoe` and Restricted Maximum Likelihood, REML) restores physical admissibility ( $\sigma_\tau^2 \ge 0$ ) at the price of slight positive bias when $\sigma_\tau^2 = 0$.
+# > - **Negative method-of-moments variance estimates versus REML:** Because $MS_A$ and $MS_E$ are independent scaled chi-square random variables, random sampling fluctuations can yield $MS_A < MS_E$ whenever true $\sigma_\tau^2$ is small or lot count $a$ is modest, making the raw moment difference $(MS_A - MS_E)/n$ negative—a physical impossibility for a squared standard deviation. Restricted Maximum Likelihood (REML) maximizes the Gaussian log-likelihood of zero-mean error contrasts subject to non-negativity constraints $\sigma_\tau^2 \ge 0$. On balanced datasets (as proved in Exercise 1), exact REML coincides identically with truncating negative moment estimates at zero (`max(0.0, ...)`, as implemented in `engdoe.anova`), trading unbiasedness for physical admissibility at the boundary $\sigma_\tau^2 = 0$.
 # > - **Subtractive cancellation in Satterthwaite synthesis:** In $M_{\text{syn}} = MS_{AB} + MS_{AC} - MS_{ABC}$, a random upward spike in $MS_{ABC}$ can make $M_{\text{syn}}$ tiny or even negative (`anova.satterthwaite` raises `ValueError` when $M_{\text{syn}} \le 0$ ). In small-sample Gauge R&R studies, rewrite the test as the strictly positive two-numerator, two-denominator quasi $F$ ratio $F^{\ast} = (MS_A + MS_{ABC}) / (MS_{AB} + MS_{AC})$, applying `anova.satterthwaite` separately with positive weights $[+1, +1]$ to numerator and denominator.
 # > - **Restricted versus unrestricted mixed-model conventions:** `engdoe.anova.two_way(..., model="mixed")` implements the Cornfield-Tukey *restricted* mixed model ( $\sum_{i=1}^a (\tau\beta) _{ij} = 0$ ), which tests random $B$ against $MS_E$. Some statistical packages default to the *unrestricted* model ( $(\tau\beta) _{ij} \sim \mathcal{N}(0, \sigma_{\tau\beta}^2)$ i.i.d. without summing to zero across $A$ ), under which $\mathbb{E}[MS_B] = \sigma^2 + n\sigma_{\tau\beta}^2 + an\sigma_\beta^2$ and $B$ is tested against $MS_{AB}$. Notice that **both** conventions agree that fixed factor $A$ must be tested against $MS_{AB}$.
 # > - **Unbalanced two-way cells:** Algebraic cell-mean formulas require equal replication $n_{ij} \equiv n$ (`anova.two_way` validates balance explicitly). When missing observations create unbalanced cells, fit a linear mixed model by REML rather than plugging harmonic-mean cell sizes into balanced EMS formulas.
@@ -261,24 +297,25 @@ temps_c = np.array([150.0, 165.0, 180.0])
 lot_colors = palette(4)
 
 fig, axes = figure(1, 2)
+leg_kw = {"frameon": True, "facecolor": "white", "framealpha": 0.92, "edgecolor": "#cccccc"}
 
 for j in range(b_c):
     axes[0].plot(temps_c, tw_mixed["cell_means"][:, j], "o-", color=lot_colors[j], lw=1.6, label=f"Catalyst lot {j + 1}")
 axes[0].plot(temps_c, tw_mixed["cell_means"].mean(axis=1), "s--", color=COLORS["ink"], lw=2.0, markersize=6, label="Mean across 4 lots")
-axes[0].set_xlabel("Oven cure temperature T (deg C)")
-axes[0].set_ylabel("Dry-film coating thickness (um)")
+axes[0].set_xlabel(r"Oven cure temperature $T$ ($^\circ$C)")
+axes[0].set_ylabel(r"Dry-film coating thickness ($\mu$m)")
 axes[0].set_xticks(temps_c)
-axes[0].set_ylim(38.0, 55.8)
-axes[0].legend(loc="upper left", ncol=2)
+axes[0].set_ylim(38.0, 56.8)
+axes[0].legend(loc="upper left", ncol=2, **leg_kw)
 panel_label(axes[0], "(a)", "Lot-specific temperature profiles")
 
-axes[1].plot(ratios, rej_wrong_fixed, "s-", color=COLORS["crimson"], lw=1.8, label="Misclassified fixed (MS_A / MS_E)")
-axes[1].plot(ratios, rej_exact_mixed, "o-", color=COLORS["cobalt"], lw=1.8, label="Mixed model (MS_A / MS_AB)")
-axes[1].axhline(5.0, color=COLORS["muted"], ls="--", lw=1.1, label="Nominal alpha = 5.0%")
-axes[1].set_xlabel("Interaction-to-noise ratio sigma_AB / sigma (-)")
+axes[1].plot(ratios, rej_wrong_fixed, "s-", color=COLORS["crimson"], lw=1.8, label=r"Misclassified fixed ($MS_A / MS_E$)")
+axes[1].plot(ratios, rej_exact_mixed, "o-", color=COLORS["cobalt"], lw=1.8, label=r"Mixed model ($MS_A / MS_{AB}$)")
+axes[1].axhline(5.0, color=COLORS["muted"], ls="--", lw=1.1, label=r"Nominal $\alpha = 5.0\%$")
+axes[1].set_xlabel(r"Interaction-to-noise ratio $\sigma_{AB} / \sigma$ (-)")
 axes[1].set_ylabel("Null Type I false-positive rate (%)")
 axes[1].set_ylim(0.0, 98.0)
-axes[1].legend(loc="upper left")
+axes[1].legend(loc="center right", bbox_to_anchor=(0.99, 0.33), **leg_kw)
 panel_label(axes[1], "(b)", "False-positive inflation under H0")
 
 show_figure(fig, "ch12_mixed_ems_and_type1_error")
@@ -337,14 +374,14 @@ se_fix_b2 = np.sqrt(sig2_ba / 2.0 + sig2_err / M_bars)          # Fixed b = 2 ba
 se_fix_b4 = np.sqrt(sig2_ba / 4.0 + sig2_err / M_bars)          # Fixed b = 4 batches, increasing bars n = M/4
 se_fix_n2 = np.sqrt(sig2_ba / (M_bars / 2.0) + sig2_err / M_bars)  # Fixed n = 2 bars/batch, increasing batches b = M/2
 
-axes[1].plot(M_bars, se_fix_b2, "s-", color=COLORS["crimson"], lw=1.7, label="Fix b = 2 batches (vary n)")
-axes[1].plot(M_bars, se_fix_b4, "^-", color=COLORS["cerulean"], lw=1.7, label="Fix b = 4 batches (vary n)")
-axes[1].plot(M_bars, se_fix_n2, "o-", color=COLORS["cobalt"], lw=1.8, label="Fix n = 2 bars/batch (vary b)")
-axes[1].axhline(np.sqrt(sig2_ba / 2.0), color=COLORS["crimson"], ls=":", lw=1.0, label="b = 2 floor sqrt(sigma_B^2 / 2)")
-axes[1].set_xlabel("Total sintered bars per supplier M = b * n (-)")
+axes[1].plot(M_bars, se_fix_b2, "s-", color=COLORS["crimson"], lw=1.7, label=r"Fix $b = 2$ batches (vary $n$)")
+axes[1].plot(M_bars, se_fix_b4, "^-", color=COLORS["cerulean"], lw=1.7, label=r"Fix $b = 4$ batches (vary $n$)")
+axes[1].plot(M_bars, se_fix_n2, "o-", color=COLORS["cobalt"], lw=1.8, label=r"Fix $n = 2$ bars/batch (vary $b$)")
+axes[1].axhline(np.sqrt(sig2_ba / 2.0), color=COLORS["crimson"], ls=":", lw=1.0, label=r"$b = 2$ floor $\sqrt{\hat{\sigma}_{B(A)}^2 / 2}$")
+axes[1].set_xlabel(r"Total sintered bars per supplier $M = b n$ (-)")
 axes[1].set_ylabel("Supplier mean SE (MPa)")
-axes[1].set_ylim(1.5, 8.2)
-axes[1].legend(loc="upper right")
+axes[1].set_ylim(1.5, 8.6)
+axes[1].legend(loc="upper right", **leg_kw)
 panel_label(axes[1], "(b)", "Sampling allocation: batches vs bars")
 
 show_figure(fig, "ch12_nested_variance_and_allocation")
@@ -353,9 +390,9 @@ show_figure(fig, "ch12_nested_variance_and_allocation")
 # ### How to Read Figures 1 and 2
 #
 # - **Figure 1(a)** plots cell-mean coating thickness ( $\mu\text{m}$ ) across oven cure temperatures ( $150, 165, 180\text{ }^\circ\text{C}$ ) for each of the four random catalyst lots. Not only do individual lots sit at different vertical baselines ( $\sigma_\beta$ ), their slopes cross ( $\sigma_{\tau\beta} > 0$ ). Testing the dashed black overall mean profile against future lots therefore requires benchmarking temperature variation against lot-to-lot slope variation ( $MS_{AB}$ ), not within-cup analytical repeatability ( $MS_E$ ).
-# - **Figure 1(b)** shows the empirical false-positive rate under $H_0 : \tau_1 = \tau_2 = \tau_3 = 0$ as $\sigma_{\tau\beta} / \sigma$ grows from $0$ to $2.5$. Misclassifying random catalyst lots as fixed tests $MS_A / MS_E$, driving false alarms past $55\%$; the Cornfield-Tukey mixed test $MS_A / MS_{AB}$ tracks the nominal $5\%$ dashed line across all interaction regimes.
-# - **Figure 2(a)** displays the nested ceramic dataset: three replicate bars per batch cluster tightly around each solid black batch-mean bar ( $\hat{\sigma} \approx 3.8\text{ MPa}$ ), whereas sibling batches inside the *same* supplier jump vertically by $10$ to $20\text{ MPa}$ ( $\hat{\sigma}_{B(A)} \approx 8.8\text{ MPa}$ ).
-# - **Figure 2(b)** translates those variance components into experimental design economics. Holding batch count fixed at $b = 2$ (crimson) hits an irreducible asymptotic floor $\sqrt{\hat{\sigma}_{B(A)}^2 / 2} \approx 6.2\text{ MPa}$ even if an engineer breaks $36$ bars per supplier. Testing just $n = 2$ bars per batch while sampling more batches $b = M / 2$ (cobalt) drives $\operatorname{SE}(\bar{y}_{i\cdot\cdot})$ below $2.5\text{ MPa}$ for the same laboratory effort.
+# - **Figure 1(b)** shows the empirical false-positive rate under $H_0 : \tau_1 = \tau_2 = \tau_3 = 0$ as $\sigma_{\tau\beta} / \sigma$ grows from $0$ to $2.5$. Misclassifying random catalyst lots as fixed tests $MS_A / MS_E$, driving false alarms past $55\%$ and toward $90\%$; the Cornfield-Tukey mixed test $MS_A / MS_{AB}$ tracks the nominal $5\%$ dashed line across all interaction regimes.
+# - **Figure 2(a)** displays the nested ceramic dataset: three replicate bars per batch cluster tightly around each solid black batch-mean bar ( $\hat{\sigma} = \sqrt{6.99} = 2.64\text{ MPa}$ ), whereas sibling batches inside the *same* supplier jump vertically by $10$ to $18\text{ MPa}$ ( $\hat{\sigma}_{B(A)} = \sqrt{63.03} = 7.94\text{ MPa}$, accounting for $90.0\%$ of within-supplier variance).
+# - **Figure 2(b)** translates those variance components into experimental design economics. Holding batch count fixed at $b = 2$ (crimson) hits an irreducible asymptotic floor $\sqrt{\hat{\sigma}_{B(A)}^2 / 2} = \sqrt{63.03 / 2} = 5.61\text{ MPa}$ even if an engineer breaks $36$ bars per supplier. Testing just $n = 2$ bars per batch while sampling more batches $b = M / 2$ (cobalt) drives $\operatorname{SE}(\bar{y}_{i\cdot\cdot})$ below $2.0\text{ MPa}$ for the same laboratory effort.
 
 # %% [markdown]
 # ## 5. Engineering Interpretation, Failure Modes, Summary, and Self-Check
@@ -381,17 +418,19 @@ show_figure(fig, "ch12_nested_variance_and_allocation")
 #
 # Under the Cornfield-Tukey restricted parameterization, the interaction deviations $(\tau\beta) _{1j}, \dots, (\tau\beta) _{aj}$ sum to zero across the *entire* population of $a$ fixed levels of $A$ for every lot $j$. Because the experiment observes all $a$ fixed levels, each lot mean $\bar{y}_{\cdot j \cdot}$ averages over all $a$ levels and cancels $(\tau\beta)_{ij}$ identically. Conversely, the experiment observes only a random sample of $b$ lots out of infinitely many possible lots, so the fixed-level mean $\bar{y}_{i \cdot \cdot}$ averages $b$ non-canceling random interaction draws, contributing $n\sigma_{\tau\beta}^2$ to $\mathbb{E}[MS_A]$.
 # </details>
-#
+
+# %% [markdown]
 # <details>
 # <summary><strong>Self-Check Question 2: Suppose an extrusion plant measures ICC = 0.85 in a one-way random study of incoming resin lots. Will upgrading to a 10x more precise laboratory viscometer solve die-pressure variability?</strong></summary>
 #
 # No. An intraclass correlation of $\mathrm{ICC} = \sigma_\tau^2 / (\sigma_\tau^2 + \sigma^2) = 0.85$ indicates that $85\%$ of measured variance resides *between* incoming resin lots ( $\sigma_\tau^2$ ) and at most $15\%$ stems from within-lot sampling and viscometer error ( $\sigma^2$ ). Even reducing analytical measurement noise $\sigma^2$ to zero leaves $85\%$ of total variation untouched; engineering effort must target upstream resin blending or lot-specific feed-forward die control.
 # </details>
-#
+
+# %% [markdown]
 # <details>
 # <summary><strong>Self-Check Question 3: When can Satterthwaite's formula produce a synthesized df smaller than every constituent mean square's df?</strong></summary>
 #
-# Whenever negative weights $c_r < 0$ appear—for example, $M_{\text{syn}} = MS_{AB} + MS_{AC} - MS_{ABC}$. Subtracting $MS_{ABC}$ reduces the numerator $M_{\text{syn}}^2$ while *adding* a positive variance contribution $(-MS_{ABC})^2 / \nu_{ABC}$ to the denominator of Equation (12.7). If $MS_{ABC}$ is comparable in magnitude to $MS_{AB} + MS_{AC}$, $\hat{\nu}_{\text{syn}}$ shrinks dramatically, warning that the subtractive denominator is noisy; shifting $MS_{ABC}$ to the numerator via $(MS_A + MS_{ABC}) / (MS_{AB} + MS_{AC})$ avoids subtraction altogether.
+# Whenever negative weights $c_r < 0$ appear—for example, $M_{\text{syn}} = MS_{AB} + MS_{AC} - MS_{ABC}$. Subtracting $MS_{ABC}$ reduces the numerator $M_{\text{syn}}^2$ while *adding* a positive variance contribution $(-MS_{ABC})^2 / \nu_{ABC}$ to the denominator of Equation (12.7). If $MS_{ABC}$ is comparable in magnitude to $MS_{AB} + MS_{AC}$, $\hat{\nu}_{\text{syn}}$ shrinks sharply, warning that the subtractive denominator is noisy; shifting $MS_{ABC}$ to the numerator via $(MS_A + MS_{ABC}) / (MS_{AB} + MS_{AC})$ avoids subtraction altogether.
 # </details>
 
 # %% [markdown]

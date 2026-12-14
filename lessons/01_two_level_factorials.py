@@ -87,8 +87,23 @@ from engdoe import analysis, datasets, factorial as fa, linmod, models
 #
 # ### Yates' Fast Butterfly Transform
 #
-# Forming $\mathbf{M}^{\mathsf{T}}\mathbf{y}$ by dense matrix multiplication requires
-# $O(4^k)$ arithmetic operations. Yates (1937) exploited the Kronecker-product structure
+# Before writing matrix algebra, observe why Yates' (1937) paper-and-pencil algorithm works
+# directly from the pattern of standard order. Because Factor $A$ alternates sign on every row
+# (`-1, +1, -1, +1, -1, +1, -1, +1`), pairing adjacent observations `(1, 2), (3, 4), (5, 6), (7, 8)`
+# matches runs that share identical $(B, C)$ settings and differ *solely* in $A$:
+#
+# - **Top half of Pass 1** (pairwise sums $y_{2m+2} + y_{2m+1}$ ): Adding the low $A$ and high $A$
+#   yields at each fixed $(B, C)$ setting collapses Factor $A$ out, producing a 4-element table
+#   of $(B, C)$ totals ready to be summed and differenced across Factor $B$ in Pass 2.
+# - **Bottom half of Pass 1** (pairwise differences $y_{2m+2} - y_{2m+1}$ ): Subtracting low $A$
+#   from high $A$ measures the local $A$ step at each of the four $(B, C)$ combinations. When
+#   Pass 2 and Pass 3 sum those local $A$ steps together, they accumulate the overall $A$ main
+#   effect contrast; when Pass 2 and Pass 3 *difference* those local $A$ steps across $B$ and
+#   $C$, they measure how the $A$ step changes with $B$ and $C$ — which is literally the
+#   definition of the $AB$, $AC$, and $ABC$ interactions.
+#
+# Formally, forming $\mathbf{M}^{\mathsf{T}}\mathbf{y}$ by dense matrix multiplication requires
+# $O(4^k)$ arithmetic operations, whereas Yates exploited the Kronecker-product factorisation
 # $\mathbf{M} _{\text{Yates}} = \bigotimes_{j=1}^{k} \begin{bmatrix} 1 & -1 \\ 1 & 1 \end{bmatrix}$
 # when $\mathbf{y}^{(0)} = \mathbf{y}$ is arranged in standard order. Applying $k$ identical
 # butterfly passes ( $p = 1, \dots, k$ ) where the top half stores pairwise sums and the bottom
@@ -130,6 +145,31 @@ from engdoe import analysis, datasets, factorial as fa, linmod, models
 # r_i = \frac{e_i}{s\sqrt{1 - h_{ii}}}, \qquad t_i = r_i \sqrt{\frac{\nu - 1}{\nu - r_i^2}}, \qquad D_i = \frac{r_i^2}{p}\frac{h_{ii}}{1 - h_{ii}} \tag{1.5}
 # $$
 #
+# For self-study and routine plant diagnostics, interpret the four quantities in equation (1.5)
+# using clear physical meanings and practical rules of thumb:
+#
+# - **Hat-matrix leverage** $h_{ii} \in (0, 1)$: Quantifies how strongly run $i$'s coordinates in
+#   factor space pull the fitted prediction $\hat{y} _i$ toward $y_i$. Because
+#   $\sum_{i=1}^{N} h_{ii} = p$, the average leverage across all $N$ runs is $p / N$ (and on an
+#   orthogonal $N$ run factorial subset model with $p$ columns, every corner shares uniform
+#   leverage $h_{ii} = p / N$ ). Points with $h_{ii} > 2p / N$ sit at geometric extremes where a
+#   recording error exerts heavy torque on the regression plane.
+# - **Internally studentized residual** $r_i$: Scales the raw residual $e_i$ by its estimated
+#   standard deviation $s\sqrt{1 - h_{ii}}$. Roughly $95\text{ \%}$ of clean Gaussian runs lie
+#   within $\lvert r_i \rvert \le 2.0$. However, because a single gross blunder inflates the
+#   pooled residual scale $s$ appearing in its own denominator, $r_i$ is bounded above by
+#   $\sqrt{\nu}$ and partially masks severe single-run outliers.
+# - **Externally studentized (deleted R-student) residual** $t_i$: Replaces $s$ with the
+#   leave-one-out standard error $s_{(-i)}$ computed *after deleting run* $i$, so an outlier
+#   cannot inflate its own yardstick. Under clean Gaussian noise, $t_i$ follows an exact Student
+#   $t_{\nu - 1}$ distribution; **practical rule of thumb:** $\lvert t_i \rvert > 3.0$ flags
+#   a prime candidate execution blunder or transcription slip that warrants checking physical
+#   batch logs before trusting the model.
+# - **Cook's influence distance** $D_i$: Multiplies squared residual discrepancy $r_i^2 / p$ by
+#   the leverage ratio $h_{ii} / (1 - h_{ii})$ to measure how far the entire fitted coefficient
+#   vector shifts if run $i$ is omitted. **Practical threshold:** values exceeding $D_i > 4 / N$
+#   merit close inspection, and $D_i > 0.5$ signals substantial single-run influence on the model.
+#
 # If plant logs reveal that run $i^{\ast}$ was physically executed with factor $j^{\ast}$ at
 # $-x_{i^{\ast}, j^{\ast}}$ rather than $x_{i^{\ast}, j^{\ast}}$, replacing row $i^{\ast}$ in
 # the corrected model matrix $\mathbf{M} _c$ destroys pairwise column orthogonality:
@@ -139,10 +179,14 @@ from engdoe import analysis, datasets, factorial as fa, linmod, models
 # $$
 #
 # Whenever column $S$ contains factor $j^{\ast}$ and column $S'$ does not, flipping
-# $x_{i^{\ast}, j^{\ast}}$ shifts their inner product from $0$ to $\pm 2$. Consequently, simple
-# contrast division $\frac{2}{N}\mathbf{M} _c^{\mathsf{T}}\mathbf{y}$ is biased on the
-# non-orthogonal design; full least-squares inversion (1.6) unentangles the correlated columns
-# cleanly.
+# $x_{i^{\ast}, j^{\ast}}$ shifts column $S$'s sum from $0$ to $\pm 2$ (centred sum of squares
+# $N - 4/N$, or $15.75$ at $N = 16$ ) and shifts the inner product between $S$ and $S'$ from $0$
+# to $\pm 2$. On an $N = 16$ corner design, this induces an exact off-diagonal Pearson
+# correlation of $\lvert r \rvert = 2 / \sqrt{16 \times 15.75} = 1 / \sqrt{63} \approx 0.1260$
+# (whereas on $N = 8$ runs the uncentred inner-product ratio reaches $2 / 8 = 0.25$ ). Simple
+# contrast division $\frac{2}{N}\mathbf{M} _c^{\mathsf{T}}\mathbf{y}$ is therefore biased on the
+# non-orthogonal design, whereas full least-squares inversion (1.6) unentangles the correlated
+# columns cleanly.
 #
 # | Symbol | Meaning | Units / Domain |
 # | :--- | :--- | :--- |
@@ -172,12 +216,24 @@ from engdoe import analysis, datasets, factorial as fa, linmod, models
 # | 7 | $160$ | $40$ | B | $(-1, +1, +1)$ | $45$ | $+31$ | $+2$ | $0$ | `CK` | $0 / 4 = 0.00$ |
 # | 8 | $180$ | $40$ | B | $(+1, +1, +1)$ | $80$ | $+35$ | $+4$ | $+2$ | `TCK` | $+2 / 4 = +0.50$ |
 #
-# Check Pass 1 by hand: top four entries are pairwise sums ( $60+72=132$, $54+68=122$,
-# $52+83=135$, $45+80=125$ ); bottom four are pairwise differences ( $72-60=12$, $68-54=14$,
-# $83-52=31$, $80-45=35$ ). Repeating twice more yields Pass 3 contrasts in 24 additions and
-# subtractions, recovering the published pilot-plant effects (`T = +23.0, C = -5.0, K = +1.5,
-# TC = +1.5, TK = +10.0, CK = 0.0, TCK = +0.5`) without constructing a single interaction
-# column.
+# Trace all three passes across Table 1 by eye to solidify how the butterfly operates:
+#
+# 1. **Pass 1** (collapsing and differencing $T$ ): The top four entries are pairwise sums across
+#    adjacent low/high temperature runs ( $60+72=132$, $54+68=122$, $52+83=135$, $45+80=125$ );
+#    the bottom four entries are pairwise temperature gains at each $(C, K)$ setting
+#    ( $72-60=+12$, $68-54=+14$ on Catalyst A; $83-52=+31$, $80-45=+35$ on Catalyst B ).
+# 2. **Pass 2** (collapsing and differencing $C$ ): Applying the identical pairwise rule to the
+#    Pass 1 column puts four sums in rows 1–4 ( $132+122=254$, $135+125=260$, $12+14=+26$,
+#    $31+35=+66$ — note that $+26$ and $+66$ are already the total temperature gains on
+#    Catalyst A and Catalyst B ) and four differences in rows 5–8 ( $122-132=-10$,
+#    $125-135=-10$, $14-12=+2$, $35-31=+4$ ).
+# 3. **Pass 3** (collapsing and differencing $K$ ): One final pass yields the grand sum
+#    $254+260=514$ (`I`), the overall temperature contrast $+26+66=+92$ (`T`, dividing by
+#    $N/2 = 4$ gives $+23.00\text{ \%}$ ), the overall concentration contrast $-10+(-10)=-20$
+#    (`C`, giving $-5.00\text{ \%}$ ), and the temperature-by-catalyst contrast $+66-26=+40$
+#    (`TK`, giving $+10.00\text{ \%}$ ). All eight published pilot-plant effects (`T = +23.0,
+#    C = -5.0, K = +1.5, TC = +1.5, TK = +10.0, CK = 0.0, TCK = +0.5`) emerge in 24 additions
+#    and subtractions without explicitly forming a single interaction column.
 
 # %% [markdown]
 # ## 3. Inside the Algorithm: From-Scratch Derivation and Numerical Watch-Outs
@@ -243,7 +299,8 @@ ref_misc = analysis.miscoded_run_effect(Xr, yr, run=10, factor=0)
 assert np.isclose(sc_diag["F_curv"], ref_curv["F"], rtol=1e-12, atol=1e-12)
 assert np.allclose(sc_diag["effects_corr"], ref_misc["effects_corrected"], rtol=1e-12, atol=1e-12)
 assert np.isclose(sc_diag["max_corr"], ref_misc["max_correlation"], rtol=1e-12, atol=1e-12)
-print(f"Yates 8-contrast check passed: {dict(zip(nm_yates, np.round(v_yates, 1)))}")
+yates_fmt = ", ".join(f"{nm}: {float(val):.1f}" if nm == "I" else f"{nm}: {float(val):+.1f}" for nm, val in zip(nm_yates, v_yates))
+print(f"Yates 8-contrast check passed: {{{yates_fmt}}}")
 print(f"Curvature F = {sc_diag['F_curv']:.3f}; miscoded-run max off-diagonal |r| = {sc_diag['max_corr']:.4f}")
 
 # %% [markdown]
@@ -256,9 +313,10 @@ print(f"Curvature F = {sc_diag['F_curv']:.3f}; miscoded-run max off-diagonal |r|
 # > - **Yates' algorithm fails silently if runs are out of order or non-orthogonal:**
 # >   Equation (1.3) assumes every corner is present exactly once (or averaged over equal
 # >   replicates) and sorted strictly by `std_order` rather than chronological `run_order`. If
-# >   one run is missing or miscoded as in `reactor_2k4.csv`, contrast projections remain
-# >   correlated (`max_correlation = 0.25`); always use rank-checked SVD least squares
-# >   (`linmod.fit` or `analysis.fit_terms`) whenever exact orthogonality is broken.
+# >   one run is missing or miscoded as in `reactor_2k4.csv`, contrast projections become
+# >   weakly correlated (`max_correlation = 0.1260`, exact $1 / \sqrt{63} \approx 0.13$ on
+# >   $N = 16$ runs); always use rank-checked SVD least squares (`linmod.fit` or
+# >   `analysis.fit_terms`) whenever exact orthogonality is broken.
 # > - **Single-df pure error from only two centre runs:**
 # >   With $n_c = 2$ centre points, $s_c^2$ rests on $\nu_c = n_c - 1 = 1$ degree of freedom,
 # >   where the $95\text{ \%}$ critical value is $F_{0.95, 1, 1} = 161.45$. Industrial
@@ -365,12 +423,24 @@ show_figure(fig, "ch01_bhh_cube_interactions")
 #
 # Turning to the 18-run batch reactor qualification log `reactor_2k4.csv` (factors `A` =
 # temperature, `B` = reaction time, `C` = catalyst, `D` = stirring speed), we first inspect
-# the 16 corner contrasts and test the 2 centre points for pure quadratic curvature. Next we
-# select a heredity-respecting sparse model (`analysis.select_heredity`), compute residual
-# diagnostics (`analysis.residual_diagnostics`), locate the anomalous observation at
-# `std_order = 11` (chronological `run_order = 18`), and apply `analysis.miscoded_run_effect`
-# to verify how restoring the true physical temperature level collapses the residual standard
-# deviation while introducing mild column correlation (`max_correlation = 0.25`).
+# the 16 corner contrasts and test the 2 centre points for pure quadratic curvature. Notice in
+# the printed `fa.effects_table(er_raw)` output below that the `t` and `p` columns are
+# intentionally blank: on an unreplicated $2^4$ corner design, estimating the grand mean `I`
+# plus all 15 factorial contrasts consumes all $16$ observations, leaving $N - p = 0$ residual
+# degrees of freedom for a model-free standard error.
+#
+# To obtain degrees of freedom for residual diagnostics without discarding active physics, we
+# call `analysis.select_heredity(Xr, yr, ...)`. As a brief preview of Chapter 02 — where we
+# derive unreplicated sparsity inference in full — `select_heredity` uses forward stepwise
+# selection constrained by **effect heredity** (an interaction such as `AC` is eligible only
+# once a parent main effect enters) to minimise **Mallows'** $C_p$ against Lenth's outlier-robust
+# noise scale. Once that sparse 5-parameter model (`I, A, B, C, AC`, leaving $\nu = 16 - 5 = 11$
+# residual degrees of freedom) is fitted, we compute studentized residuals and Cook's distances
+# (`analysis.residual_diagnostics`), isolate the anomalous run at `std_order = 11`
+# (chronological `run_order = 18`), and apply `analysis.miscoded_run_effect` to verify how
+# restoring the true executed temperature collapses the residual standard deviation while
+# introducing mild off-diagonal predictor correlation (`max_correlation = 0.1260`, or `0.13` to
+# two decimal places, exact $1 / \sqrt{63}$ ).
 
 # %%
 er_raw = fa.effects(Xr, yr)
@@ -413,7 +483,7 @@ print(
 )
 print(
     f"2FI model residual SD: {sd_2fi_raw:.2f} % (as recorded) -> {sd_2fi_fix:.2f} % (temperature corrected); "
-    f"max |off-diagonal column correlation| = {misc['max_correlation']:.2f}."
+    f"max |off-diagonal column correlation| = {misc['max_correlation']:.4f}."
 )
 
 rows_fix = [
@@ -513,12 +583,15 @@ show_figure(fig, "ch01_reactor_miscoded_diagnostics")
 #   additive $-5.0\text{ \%}$ concentration penalty across both temperatures.
 # - **Figure 2(a,b) — Synthetic diagnostic recovery (`reactor_2k4.csv`):**
 #   In the as-recorded fit (crimson squares), `std_order = 11` (`run_order = 18`, logged as
-#   $x_A = -1, x_B = +1, x_C = -1, x_D = +1$ with yield $73.65\text{ \%}$ ) produces a
-#   standardized residual of $+2.40$ and an externally studentized R-student residual of
-#   $+3.30$, standing well above the $\pm 2$ diagnostic band. Flipping $x_A$ on that run to $+1$
-#   (the true executed temperature) pulls all 16 cobalt residuals inside $[-1.6, +1.6]$, cuts
-#   the active-model effect standard errors from $0.89\text{ \%}$ to $0.63\text{ \%}$, and shifts
-#   the estimated temperature effect upward by $+0.59\text{ \%}$ toward the underlying generator's
+#   $x_A = -1, x_B = +1, x_C = -1, x_D = +1$ with yield $73.65\text{ \%}$ ) produces an
+#   internally studentized residual of $+2.40$ and an externally studentized R-student residual
+#   of $+3.30$ (exceeding our $\lvert t_i \rvert > 3$ blunder threshold, with Cook's
+#   $D_{11} = 0.521 > 4 / 16 = 0.25$ ). Flipping $x_A$ on that run to $+1$ (the true executed
+#   temperature) eliminates the $+2.40$ outlier spike: the 16 corrected standardized residuals
+#   now span $[-2.16, +1.47]$ (with `std_order = 6` at $r_6 = -2.15$ and zero externally
+#   studentized residuals exceeding $\lvert t_i \rvert > 2.6$ ), cutting the active-model effect
+#   standard errors from $0.89\text{ \%}$ to $0.63\text{ to }0.64\text{ \%}$ and shifting the
+#   estimated temperature effect upward by $+0.59\text{ \%}$ toward the underlying generator's
 #   $+12.00\text{ \%}$.
 #
 # ## 5. Engineering Interpretation, Failure Modes, Summary, and Self-Check
@@ -529,7 +602,7 @@ show_figure(fig, "ch01_reactor_miscoded_diagnostics")
 # | :--- | :--- | :--- | :--- |
 # | **Reporting main effects when an interaction dominates** | Summarising BHH pilot plant as "Catalyst B adds $+1.5\text{ \%}$ yield" | Misleads plant engineers at $160~^\circ\text{C}$ where Catalyst B *loses* $8.5\text{ \%}$ yield | Always plot two-factor interaction profiles whenever $\lvert\hat{\tau} _{j\ell}\rvert$ rivals main effects |
 # | **Deleting an outlier instead of auditing run logs** | Dropping `std_order 11` without checking operator batch sheets | Throws away $1/16$ of the experimental budget and inflates variance unnecessarily | Cross-check large deleted R-student residuals ( $\lvert t_i\rvert > 3$ ) against physical controller logs first |
-# | **Applying contrast division after fixing a miscoded run** | Computing $\frac{2}{N}\mathbf{M} _c^{\mathsf{T}}\mathbf{y}$ when $\mathbf{M} _c^{\mathsf{T}}\mathbf{M} _c \neq N\mathbf{I}$ | Off-diagonal correlation ( $\lvert r\rvert = 0.25$ ) biases main-effect and interaction estimates | Refit via SVD-checked least squares (`linmod.fit` or `analysis.fit_terms`) whenever orthogonality is lost |
+# | **Applying contrast division after fixing a miscoded run** | Computing $\frac{2}{N}\mathbf{M} _c^{\mathsf{T}}\mathbf{y}$ when $\mathbf{M} _c^{\mathsf{T}}\mathbf{M} _c \neq N\mathbf{I}$ | Off-diagonal correlation ( $\lvert r\rvert = 1/\sqrt{63} \approx 0.1260$ on $N = 16$ ) biases main-effect and interaction estimates | Refit via SVD-checked least squares (`linmod.fit` or `analysis.fit_terms`) whenever orthogonality is lost |
 # | **Passing `run_order` vector directly to `fa.yates`** | Forgetting to sort observations by `std_order` before calling Yates | Scrambles butterfly pairs and assigns arbitrary combinations of responses to effect names | Sort strictly by `std_order` before Yates, or use `fa.effects(X, y)` which projects against explicit $\mathbf{X}$ rows |
 #
 # ### Key Takeaways
@@ -559,7 +632,8 @@ show_figure(fig, "ch01_reactor_miscoded_diagnostics")
 # reaches the maximum yield region ( $80\text{ to }83\text{ \%}$ ). Under strong heredity, any
 # parent factor participating in a large two-factor interaction must be retained and controlled.
 # </details>
-#
+
+# %% [markdown]
 # <details>
 # <summary><strong>Self-Check Question 2: Why is the externally studentized residual t_i larger in magnitude than the internally studentized residual r_i for a single miscoded run?</strong></summary>
 #
@@ -570,7 +644,8 @@ show_figure(fig, "ch01_reactor_miscoded_diagnostics")
 # deviation $s_{(-i)}$ computed *without* run $i$, preventing outlier self-masking and
 # following an exact Student $t_{\nu - 1}$ null distribution.
 # </details>
-#
+
+# %% [markdown]
 # <details>
 # <summary><strong>Self-Check Question 3: Why does adding 4 centre runs at x = (0, 0, 0) to an 8-run 2^3 factorial not change the standard error of the corner factorial effects when pure error s^2 is already known?</strong></summary>
 #

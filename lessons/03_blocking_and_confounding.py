@@ -61,10 +61,37 @@ from engdoe import anova as an, blocking as bl, factorial as fa, models, special
 #
 # ### Confounding a $2^k$ Factorial into $2^q$ Blocks
 #
-# Map each natural factor $u_j$ to coded coordinates $x_j = (u_j - u_{j,0}) / \Delta u_j \in \{-1, +1\}$.
-# Suppose the $N = 2^k$ corners must be partitioned into $B = 2^q$ blocks of equal size
-# $2^{k-q}$ ( $1 \le q < k$ ), introducing additive block shifts $\gamma_{b(i)}$ for block index
-# $b(i) \in \{0, 1, \dots, 2^q - 1\}$:
+# Before introducing group notation, inspect what happens physically when an 8-run $2^3$ reactor
+# design cannot be completed in a single shift and must be split across **two 4-run days** (Block 1
+# and Block 2). If we assign the four corners where the three-factor product $x_A x_B x_C = -1$ to
+# Block 1 and the four corners where $x_A x_B x_C = +1$ to Block 2, writing out all seven effect
+# columns reveals why this split protects every main effect and two-factor interaction:
+#
+# | Block (Shift) | Std Run | $A$ | $B$ | $C$ | $AB$ | $AC$ | $BC$ | $ABC$ |
+# | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+# | **Block 1** ( $ABC = -1$ ) | 1 | $-1$ | $-1$ | $-1$ | $+1$ | $+1$ | $+1$ | $-1$ |
+# | **Block 1** ( $ABC = -1$ ) | 4 | $+1$ | $+1$ | $-1$ | $+1$ | $-1$ | $-1$ | $-1$ |
+# | **Block 1** ( $ABC = -1$ ) | 6 | $+1$ | $-1$ | $+1$ | $-1$ | $+1$ | $-1$ | $-1$ |
+# | **Block 1** ( $ABC = -1$ ) | 7 | $-1$ | $+1$ | $+1$ | $-1$ | $-1$ | $+1$ | $-1$ |
+# | **Block 2** ( $ABC = +1$ ) | 2 | $+1$ | $-1$ | $-1$ | $-1$ | $-1$ | $+1$ | $+1$ |
+# | **Block 2** ( $ABC = +1$ ) | 3 | $-1$ | $+1$ | $-1$ | $-1$ | $+1$ | $-1$ | $+1$ |
+# | **Block 2** ( $ABC = +1$ ) | 5 | $-1$ | $-1$ | $+1$ | $+1$ | $-1$ | $-1$ | $+1$ |
+# | **Block 2** ( $ABC = +1$ ) | 8 | $+1$ | $+1$ | $+1$ | $+1$ | $+1$ | $+1$ | $+1$ |
+#
+# Check the six columns `A, B, C, AB, AC, BC` by eye: inside **Block 1**, every one of those six
+# columns contains **equal high and low counts** (two $+1$ entries and two $-1$ entries, sum $= 0$ );
+# inside **Block 2**, every one of those six columns *also* contains two $+1$ entries and two
+# $-1$ entries (column sum $= 0$ ). Therefore,
+# if opening a new monomer drum on Block 2 shifts every Block 2 yield upward by $+\gamma_2$, that
+# offset enters twice with $+1$ and twice with $-1$ in `A, B, C, AB, AC, BC`, cancelling to
+# $0.00$ identically. Only column `ABC` — which equals $-1$ throughout Block 1 and $+1$ throughout
+# Block 2 — absorbs the shift offset $+\gamma_2$: we deliberately **confound** the negligible
+# three-factor interaction `ABC` with blocks so all six lower-order effects remain completely free
+# of day-to-day drift.
+#
+# To generalise from two blocks to $B = 2^q$ blocks of equal size $2^{k-q}$ ( $1 \le q < k$ ), map
+# each natural factor $u_j$ to coded coordinates $x_j = (u_j - u_{j,0}) / \Delta u_j \in \{-1, +1\}$
+# under additive block shifts $\gamma_{b(i)}$ for block index $b(i) \in \{0, 1, \dots, 2^q - 1\}$:
 #
 # $$
 # x_j = \frac{u_j - u_{j,0}}{\Delta u_j}, \qquad y_i = \mu + \sum_{S \neq \emptyset} \beta_S m_{i,S} + \gamma_{b(i)} + \varepsilon_i, \qquad \varepsilon_i \sim \mathcal{N}(0, \sigma^2) \tag{3.1}
@@ -135,9 +162,32 @@ from engdoe import anova as an, blocking as bl, factorial as fa, models, special
 # incidence matrix ( $n_{ij} = 1$ if treatment $i$ appears in block $j$, else $0$ ), satisfying
 # $\mathbf{N} _{\text{inc}}\mathbf{N} _{\text{inc}}^{\mathsf{T}} = (r - \lambda)\mathbf{I} _t + \lambda \mathbf{1}\mathbf{1}^{\mathsf{T}}$.
 # Because treatments do not appear in every block, the raw treatment sum $y_{i\cdot}$ is
-# contaminated by the totals $B_{\cdot j}$ of whichever blocks hosted treatment $i$. Subtracting
-# the average block contribution defines the **adjusted treatment total** $Q_i$, the intra-block
-# estimator $\hat{\tau} _i$, and the adjusted treatment sum of squares (`blocking.bibd_anova`):
+# contaminated by the totals $B_{\cdot j}$ of whichever blocks hosted treatment $i$. Where do the
+# closed-form **intra-block estimator** $\hat{\tau} _i = \frac{k}{\lambda t} Q_i$ and the
+# efficiency factor $E_{\text{BIBD}} = \frac{\lambda t}{r k}$ come from? Eliminating the nuisance
+# block means from the additive least-squares normal equations derives both in four short lines:
+#
+# 1. **Eliminate block parameters:** Differentiating $\sum_{(i,j)} (y_{ij} - \mu - \tau_i - \beta_j)^2$
+#    with respect to $\mu + \beta_j$ sets $k(\hat{\mu} + \hat{\beta} _j) = B_{\cdot j} - \sum_{\ell=1}^{t} n_{\ell j}\hat{\tau} _\ell$.
+# 2. **Form the reduced intra-block system:** Substituting $\hat{\mu} + \hat{\beta} _j$ into the
+#    treatment normal equation $r\hat{\tau} _i + \sum_{j=1}^{b} n_{ij}(\hat{\mu} + \hat{\beta} _j) = y_{i\cdot}$
+#    collects all observations into the **adjusted treatment total** vector $\mathbf{Q}$:
+#    $\left(r\mathbf{I} _t - \frac{1}{k}\mathbf{N} _{\text{inc}}\mathbf{N} _{\text{inc}}^{\mathsf{T}}\right)\hat{\boldsymbol{\tau}} = \mathbf{Q}$,
+#    where $Q_i = y_{i\cdot} - \frac{1}{k}\sum_{j=1}^{b} n_{ij} B_{\cdot j}$.
+# 3. **Exploit BIBD symmetry:** Substituting
+#    $\mathbf{N} _{\text{inc}}\mathbf{N} _{\text{inc}}^{\mathsf{T}} = (r - \lambda)\mathbf{I} _t + \lambda\mathbf{1}\mathbf{1}^{\mathsf{T}}$
+#    and enforcing $\mathbf{1}^{\mathsf{T}}\hat{\boldsymbol{\tau}} = 0$ kills the rank-one term
+#    $\lambda\mathbf{1}\mathbf{1}^{\mathsf{T}}\hat{\boldsymbol{\tau}} = \mathbf{0}$ and collapses
+#    the matrix coefficient to a single scalar via $r(k - 1) = \lambda(t - 1)$:
+#    $\left[r - \frac{r - \lambda}{k}\right]\hat{\boldsymbol{\tau}} = \frac{r(k - 1) + \lambda}{k}\hat{\boldsymbol{\tau}} = \frac{\lambda t}{k}\hat{\boldsymbol{\tau}} = \mathbf{Q}$,
+#    giving $\hat{\tau} _i = \frac{k}{\lambda t} Q_i$ directly without matrix inversion.
+# 4. **Pairwise variance and efficiency:** Since $\operatorname{Cov}(\mathbf{Q}) = \sigma^2\left(\frac{\lambda t}{k}\mathbf{I} _t - \frac{\lambda}{k}\mathbf{1}\mathbf{1}^{\mathsf{T}}\right)$,
+#    any pairwise contrast $\hat{\tau} _i - \hat{\tau} _{i'}$ has variance
+#    $\frac{2 k \sigma^2}{\lambda t}$; comparing an equal-replication CRD's pairwise variance
+#    $\frac{2\sigma^2}{r}$ to $\frac{2 k \sigma^2}{\lambda t}$ yields
+#    $E_{\text{BIBD}} = \frac{2\sigma^2 / r}{2 k \sigma^2 / (\lambda t)} = \frac{\lambda t}{r k}$.
+#
+# Collecting the intra-block quantities implemented in `blocking.bibd_anova`:
 #
 # $$
 # Q_i = y_{i\cdot} - \frac{1}{k}\sum_{j=1}^{b} n_{ij} B_{\cdot j}, \qquad \hat{\tau} _i = \frac{k}{\lambda t} Q_i, \qquad \mathrm{SS} _{\text{trt(adj)}} = \frac{k \sum_{i=1}^{t} Q_i^2}{\lambda t}, \qquad \nu_E = N - t - b + 1 \tag{3.6}
@@ -172,13 +222,23 @@ from engdoe import anova as an, blocking as bl, factorial as fa, models, special
 # **only one** two-factor interaction
 # instead of two.
 #
-# **2. BIBD parameter and adjusted-total check:**
-# For $t = 4$ catalysts in a $k = 3$ cell autoclave, taking all $\binom{4}{3} = 4$ triples gives $b = 4$ blocks: $\mathcal{B}_1 = (0,1,2)$,
-# $\mathcal{B}_2 = (0,1,3)$, $\mathcal{B}_3 = (0,2,3)$, $\mathcal{B}_4 = (1,2,3)$. Check equation
-# (3.5): $N = b k = 12$, so $r = N / t = 3$, $\lambda = r(k - 1)/(t - 1) = 3(2)/3 = 2$,
+# **2. BIBD parameter and adjusted-total hand check:**
+# For $t = 4$ catalysts ( $i \in \{1, 2, 3, 4\}$ ) in a $k = 3$ cell autoclave, taking all
+# $\binom{4}{3} = 4$ triples gives $b = 4$ blocks: $\mathcal{B} _1 = (1, 2, 3)$,
+# $\mathcal{B} _2 = (1, 2, 4)$, $\mathcal{B} _3 = (1, 3, 4)$, $\mathcal{B} _4 = (2, 3, 4)$. Check
+# equation (3.5): $N = b k = 12$, $r = N / t = 3$, $\lambda = r(k - 1)/(t - 1) = 3(2)/3 = 2$,
 # efficiency $E_{\text{BIBD}} = (2 \times 4)/(3 \times 3) = 8/9 \approx 0.8889$, and
-# $\nu_E = 12 - 4 - 4 + 1 = 5$. Note that $\sum_{i=0}^{3} Q_i = \sum_i y_{i\cdot} - \frac{1}{3}\sum_j (\sum_i n_{ij}) B_{\cdot j} = y_{\cdot\cdot} - \frac{3}{3} y_{\cdot\cdot} = 0$
-# holds identically for any observations.
+# $\nu_E = 12 - 4 - 4 + 1 = 5$. To see $Q_1$ strip out block drift by hand, suppose all four
+# catalysts have zero true difference ( $\tau_i = 0$ ) around baseline $50$, while the four
+# autoclave cycles drift upward by $[0, +3, +6, +9]$, so every coupon in Blocks $1, 2, 3, 4$
+# reads $50, 53, 56, 59$ (block totals $B_{\cdot 1} = 150, B_{\cdot 2} = 159, B_{\cdot 3} = 168, B_{\cdot 4} = 177$,
+# grand mean $54.5$ ). Catalyst $1$ appears in Blocks $1, 2, 3$ with raw total
+# $y_{1\cdot} = 50 + 53 + 56 = 159$ (raw mean $53.0$, biased by $-1.5$ simply because it missed
+# high-drift Block $4$ ). Computing $Q_1$ subtracts one-third of its three host block totals:
+# $Q_1 = 159 - \frac{1}{3}(150 + 159 + 168) = 159 - 159 = 0.0$, recovering
+# $\hat{\tau} _1 = \frac{3}{2 \times 4}(0.0) = 0.0$ free of cycle drift. Moreover,
+# $\sum_{i=1}^{4} Q_i = \sum_i y_{i\cdot} - \frac{1}{3}\sum_j (\sum_i n_{ij}) B_{\cdot j} = y_{\cdot\cdot} - \frac{3}{3} y_{\cdot\cdot} = 0$
+# holds identically for any data.
 
 # %% [markdown]
 # ## 3. Inside the Algorithm: From-Scratch Derivation and Numerical Watch-Outs
@@ -368,10 +428,11 @@ for i_c in np.flatnonzero(is_conf):
     axes[0].plot([i_c, i_c], [e4_clean["effects"][1 + i_c], e4_shift["effects"][1 + i_c]], ":", color=COLORS["crimson"], lw=1.2)
 axes[0].set_xticks(idx15)
 axes[0].set_xticklabels(names15, rotation=55, fontsize=7.3)
+axes[0].xaxis.set_tick_params(which="minor", bottom=False, top=False)
 axes[0].set_xlabel("$2^4$ factorial contrast term")
 axes[0].set_ylabel("Estimated effect (gal/h)")
-axes[0].set_ylim(-23.0, 26.0)
-axes[0].legend(loc="lower left", fontsize=7.1)
+axes[0].set_ylim(-22.0, 31.5)
+axes[0].legend(loc="upper right", frameon=True, facecolor="white", framealpha=0.92, edgecolor=COLORS["muted"], fontsize=7.1)
 panel_label(axes[0], "(a)", "Exact invariance of unconfounded terms")
 
 # Panel (b): RCBD vs CRD detection power across between-block heterogeneity sigma_blk
@@ -422,6 +483,26 @@ print(
     f"(F_adj = {ref_bib['F']:.2f}, p = {ref_bib['p']:.2e})."
 )
 
+# %% [markdown]
+# #### How to Read the $5 \times 5$ Graeco-Latin Square Schedule
+#
+# Each cell `"a,b"` in the printed $5 \times 5$ Graeco-Latin grid above schedules one run of a
+# four-factor polymer extrusion campaign across $N = 25$ total runs (out of $5^4 = 625$ possible
+# combinations):
+#
+# - **Row index ( `0..4` ):** Extrusion line (5 parallel extruders in the plant).
+# - **Column index ( `0..4` ):** Incoming resin lot (5 monomer batches).
+# - **First digit `a` ( `0..4`, Latin symbol ):** Candidate die geometry under evaluation.
+# - **Second digit `b` ( `0..4`, Greek symbol ):** Operating shift crew executing the run.
+#
+# Inspect the $5 \times 5$ grid horizontally, vertically, and across symbol pairs: every die
+# geometry `0..4` appears **exactly once on each extrusion line** (row) and **exactly once in
+# each resin lot** (column); every shift crew `0..4` likewise appears once per row and once per
+# column; and across all 25 cells, every ordered `(die, crew)` pair from `"0,0"` through `"4,4"`
+# occurs **once and only once**. Consequently, additive line-to-line, lot-to-lot, and crew-to-crew
+# offsets cancel completely out of the five die-geometry averages while preserving
+# $\nu_E = (5 - 1)(5 - 3) = 8$ residual degrees of freedom for error estimation.
+
 # %%
 fig, axes = figure(1, 2)
 
@@ -438,6 +519,7 @@ axes[0].set_xticks(np.arange(7))
 axes[0].set_xticklabels([f"B{j + 1}" for j in range(7)])
 axes[0].set_yticks(np.arange(7))
 axes[0].set_yticklabels([f"T{i + 1}" for i in range(7)])
+axes[0].minorticks_off()
 axes[0].set_xlabel("Autoclave manifold cycle (block $j$)")
 axes[0].set_ylabel("Inhibitor formulation (treatment $i$)")
 panel_label(axes[0], "(a)", "Fano BIBD incidence (t=7, k=3)")
@@ -450,6 +532,7 @@ axes[1].scatter(t_idx - 0.12, raw_trt_dev, color=COLORS["crimson"], marker="s", 
 axes[1].scatter(t_idx + 0.12, adj_trt_eff, color=COLORS["cobalt"], marker="o", s=36, zorder=5, label=f"BIBD adjusted (RMSE {rmse_adj:.2f} %)")
 axes[1].set_xticks(t_idx)
 axes[1].set_xticklabels([f"T{i}" for i in t_idx])
+axes[1].xaxis.set_tick_params(which="minor", bottom=False, top=False)
 axes[1].set_xlabel("Inhibitor formulation $i$")
 axes[1].set_ylabel("Inhibitor effect (% efficiency)")
 axes[1].set_ylim(-8.5, 9.5)
@@ -524,18 +607,22 @@ show_figure(fig, "ch03_fano_bibd_recovery")
 # and sacrificing only **one** two-factor interaction (the theoretical minimum for a 16-run
 # $2^4$ in 4 blocks).
 # </details>
-#
+
+# %% [markdown]
 # <details>
 # <summary><strong>Self-Check Question 2: Does a Balanced Incomplete Block Design exist for t = 6 catalyst formulations tested in blocks of size k = 4 across b = 5 autoclave cycles?</strong></summary>
 #
-# Check the two necessary integer conditions in equation (3.5). First, $N = b k = 5 \times 4 = 20$
-# must equal $t r = 6 r$, which fails immediately because $20 / 6$ is not an integer. Increasing
-# to $b = 6$ cycles gives $r = 24 / 6 = 4$, where $\lambda = r(k - 1)/(t - 1) = 4(3)/5 = 12/5$
-# still fails integrality. The smallest valid $(t = 6, k = 4)$ BIBD requires $\lambda$ integral,
-# satisfied at $r = 5$ ( $b = 15$ cycles, wait: $6 \times 5 / 4$ non-integer) and first jointly
-# integral at $r = 10, b = 15, \lambda = 6$.
+# Check the two necessary integer conditions in equation (3.5) for $t = 6$ and $k = 4$. First,
+# $N = b k = 5 \times 4 = 20$ must equal $t r = 6 r$, which fails immediately because $20 / 6$ is
+# not an integer. Increasing to $b = 6$ cycles gives $r = 24 / 6 = 4$, where pairwise concurrence
+# $\lambda = r(k - 1)/(t - 1) = 4(3)/5 = 12/5$ still fails integrality. Testing $r = 5$ gives an
+# integer $\lambda = 5(3)/5 = 3$, yet fails the first condition because $b k = t r = 30$ is not
+# divisible by $k = 4$. Because $b = 3r / 2$ requires $r$ even and $\lambda = 3r / 5$ requires $r$
+# divisible by $5$, the smallest feasible parameters occur at $r = \operatorname{lcm}(2, 5) = 10$,
+# $b = 15$ cycles, and $\lambda = 6$ (realised by taking all $\binom{6}{4} = 15$ subsets of size 4).
 # </details>
-#
+
+# %% [markdown]
 # <details>
 # <summary><strong>Self-Check Question 3: Why do the intra-block adjusted treatment totals Q_i in a BIBD always sum to zero identically?</strong></summary>
 #

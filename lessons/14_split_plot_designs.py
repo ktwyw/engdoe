@@ -24,6 +24,16 @@
 # Once the oven stabilizes at a chosen temperature, trays of all $b = 4$ formulations are loaded simultaneously into randomized zone positions (**subplots**).
 #
 # Physically, two formulations baked inside the *same* oven heat share identical thermocouple drift, ambient humidity, and preheat soak history ( $\eta_{ij}$ ); their difference reflects pure tray-to-tray repeatability ( $\sigma_{\text{SP}}^2$ ). Comparing $160\text{ }^\circ\text{C}$ against $180\text{ }^\circ\text{C}$ compares distinct heats, accumulating both tray repeatability and heat-to-heat thermal variance ( $\sigma_{\text{SP}}^2 + b\sigma_{\text{WP}}^2$ ). Treating the $36$ trays as $36$ independent oven runs mistakes $4$ co-baked trays for $4$ independent furnace resets.
+#
+# To see how a split-plot differs physically from both a Completely Randomized Design (CRD) and an ordinary Randomized Complete Block Design (RCBD), compare how each layout would execute all $N = 36$ dough trays in the baking plant:
+#
+# | Design Architecture | Physical Oven Execution Schedule | Total Independent Oven Heats | Experimental Unit for Temperature $A$ | Error Denominator(s) |
+# | :--- | :--- | :--- | :--- | :--- |
+# | **Completely Randomized (CRD)** | Randomize all $36$ `(Temp, Recipe)` runs freely; reset and equilibrate the oven before every single tray | $36$ heats (up to $35$ thermal resets) | Single-tray oven heat ( $36$ units) | Single pooled residual $MS_E$ ( $24$ df) |
+# | **Randomized Complete Block (RCBD)** | Group into $3$ production days (blocks); run all $12$ `(Temp, Recipe)` combinations in random order *individually* each day | $3\text{ days} \times 12\text{ heats/day} = 36$ heats | Single-tray oven heat within day ( $36$ units) | Single block-adjusted residual $MS_E$ ( $22$ df) |
+# | **Blocked Split-Plot Design** | On each of $3$ days, run only $3$ randomized oven heats ( $160, 180, 200\text{ }^\circ\text{C}$ ) and co-bake all $4$ recipe trays simultaneously per heat | $3\text{ days} \times 3\text{ heats/day} = 9$ heats | *Whole plot:* 4-tray oven heat ( $9$ units)<br>*Subplot:* individual tray inside heat ( $36$ units) | *Two strata:* $MS_{\text{WP}}$ ( $4$ df) for Temp $A$;<br>$MS_{\text{SP}}$ ( $18$ df) for Recipe $B$ and $A \times B$ |
+#
+# Notice the decisive distinction between RCBD and Split-Plot: an RCBD still requires $12$ independent oven resets per day ( $36$ heats total), whereas the split-plot cuts thermal equilibration cycles fourfold to **9 heats** by grouping $4$ co-baked recipe subplots inside each temperature whole plot.
 
 # %% [markdown]
 # ## 2. Physical Principles and Mathematical Formulation
@@ -63,6 +73,10 @@
 #    $$
 #
 #    carrying $df_B = b - 1$, $df_{AB} = (a - 1)(b - 1)$, and $df_{\text{SP}} = a(r - 1)(b - 1)$ residual degrees of freedom.
+#
+# **How to count split-plot degrees of freedom without memorizing formulas:** Think of the two strata as two separate classical experiments stacked one inside the other:
+# - *Upper stratum (9 oven heats):* Collapse each 4-tray heat to a single heat average $\bar{y} _{ij\cdot}$. Those $r a = 9$ heat averages form an ordinary Randomized Complete Block Design with $r = 3$ day blocks ( $r - 1 = 2$ df) and $a = 3$ temperatures ( $a - 1 = 2$ df), leaving $(r a - 1) - (r - 1) - (a - 1) = (r - 1)(a - 1) = 4$ residual block-by-temperature degrees of freedom for $MS_{\text{WP}}$.
+# - *Lower stratum (27 within-heat differences):* Inside each of the $9$ heats, $b = 4$ trays yield $b - 1 = 3$ independent differences around their heat mean, totaling $r a(b - 1) = 9 \times 3 = 27$ within-heat degrees of freedom. Subtracting the recipe main effect ( $b - 1 = 3$ df) and temperature-by-recipe interaction ( $(a - 1)(b - 1) = 6$ df) leaves $27 - 3 - 6 = 18 = a(r - 1)(b - 1)$ subplot error degrees of freedom—physically, $(r - 1)(b - 1) = 6$ day-by-recipe repeatability df pooled across each of the $a = 3$ temperatures.
 #
 # ### Expected Mean Squares and Exact Stratum F Tests
 #
@@ -195,6 +209,12 @@ print(f"Correct temperature test: F(2, 4)  = {lib_sp['tests']['whole-plot factor
 print(f"Wrong CRD-style test    : F(2, 18) = {lib_sp['wrong_whole_plot_test']['F']:.3f}, p = {lib_sp['wrong_whole_plot_test']['p']:.4g}")
 
 # %% [markdown]
+# **Walking Through the Printed Split-Plot ANOVA Table:**
+# Read the seven rows printed by `blocking.anova_table(lib_sp)` above to see how the two error strata govern every statistical test:
+# - **Why `replicate` and `whole-plot error` leave `F` and `p` blank:** Production days (`replicate`, $df = 2$ ) are randomization-restriction blocks rather than a randomized treatment, so no omnibus $F$ test is assigned to days; meanwhile, `whole-plot error` ( $df = 4$, $MS_{\text{WP}} = 27.449\text{ pts}^2$ ) is not an effect to be tested against subplot noise, but the *error denominator itself* for the upper stratum.
+# - **Upper-stratum test of `whole-plot factor` (Oven Temperature):** Dividing $MS_A = 36.931$ by $MS_{\text{WP}} = 27.449$ yields $F_A = 1.345$ on $(2, 4)$ degrees of freedom ( $p = 0.3574$ ). Against day-to-day heat variability of $27.45\text{ pts}^2$, the observed temperature spread is completely consistent with random thermal-reset fluctuations—reversing the pseudoreplicated subplot-denominator ratio $F_{\text{wrong}} = 36.931 / 0.61858 = 59.70$ on $(2, 18)$ df ( $p = 1.14 \times 10^{-8}$ ).
+# - **Lower-stratum tests of `subplot factor` (Recipe) and `whole x sub` (Temp-by-Recipe):** Inside shared heats, `subplot error` drops by a factor of $44.4$ to $MS_{\text{SP}} = 0.61858\text{ pts}^2$ on $18$ df. Tested against this sharp denominator, recipe differences are unmistakable ( $F_B = 18.011 / 0.61858 = 29.117, p < 10^{-4}$ ), while temperature-by-recipe interaction is negligible ( $F_{AB} = 0.8271 / 0.61858 = 1.337, p = 0.2919$ ).
+#
 # > **Numerical Watch-Outs:**
 # > - **Default linear-regression ANOVA pools the two error strata:** Fitting `score ~ C(replicate) + C(temperature) * C(recipe)` in ordinary least-squares software lumps `SS_WP` ( $4$ df) and `SS_SP` ( $18$ df) into a single $22$ df residual error dominated by the $18$ small subplot degrees of freedom, testing temperature against an artificially deflated denominator. Always declare the random whole-plot identifier `(replicate, temperature)` explicitly or call `blocking.split_plot_anova`.
 # > - **Blocked versus completely randomized whole plots:** `blocking.split_plot_anova` assumes whole plots are arranged in $r$ complete replicate blocks (days), giving $df_{\text{WP}} = (r - 1)(a - 1)$. If $r a$ oven heats are instead run in completely randomized order without day blocking, `SS_rep` merges into `SS_WP` on $a(r - 1)$ whole-plot error degrees of freedom. Never subtract a replicate-block sum of squares unless whole plots were physically grouped into blocks.
@@ -206,7 +226,7 @@ print(f"Wrong CRD-style test    : F(2, 18) = {lib_sp['wrong_whole_plot_test']['F
 #
 # ### Workflow A: Visualizing the Two Error Strata and Exact Tier-1 Pseudoreplication Verification
 #
-# On `oven_splitplot.csv`, `MS_WP` ( $33.36\text{ pts}^2$ on $4$ df) is nearly **44 times larger** than `MS_SP` ( $0.761\text{ pts}^2$ on $18$ df), giving $\hat{\sigma}_{\text{WP}}^2 = 8.15\text{ pts}^2$ ( $\hat{\sigma}_{\text{WP}} = 2.85\text{ pts}$ ) versus $\hat{\sigma}_{\text{SP}}^2 = 0.761\text{ pts}^2$ ( $\hat{\sigma}_{\text{SP}} = 0.87\text{ pts}$, ratio $\hat{\sigma} _{\text{WP}} / \hat{\sigma} _{\text{SP}} = 3.27$ ). Let us visualize all $9$ oven heats directly and benchmark the closed-form analytical pseudoreplication law in Equation (14.7) against $600$ trial Monte Carlo simulations across $\sigma_{\text{WP}} / \sigma_{\text{SP}} \in [0.0, 3.5]$.
+# On `oven_splitplot.csv`, `MS_WP` ( $27.45\text{ pts}^2$ on $4$ df) is *44.4 times larger* than `MS_SP` ( $0.619\text{ pts}^2$ on $18$ df), giving $\hat{\sigma}_{\text{WP}}^2 = 6.71\text{ pts}^2$ ( $\hat{\sigma}_{\text{WP}} = 2.59\text{ pts}$ ) versus $\hat{\sigma}_{\text{SP}}^2 = 0.619\text{ pts}^2$ ( $\hat{\sigma}_{\text{SP}} = 0.786\text{ pts}$, observed stratum SD ratio $\hat{\sigma} _{\text{WP}} / \hat{\sigma} _{\text{SP}} = 3.29$ ). Let us visualize all $9$ oven heats directly and benchmark the closed-form analytical pseudoreplication law in Equation (14.7) against $600$ trial Monte Carlo simulations across $\sigma_{\text{WP}} / \sigma_{\text{SP}} \in [0.0, 3.5]$.
 
 # %%
 # Benchmark analytical Eq. (14.7) vs Monte Carlo simulation for r = 3, a = 3, b = 4 under H0 (no temperature effect)
@@ -223,7 +243,7 @@ wp_idx_tpl = np.tile(np.repeat(np.arange(3), 4), 3)
 sp_idx_tpl = np.tile(np.arange(4), 9)
 
 for idx_r, rat in enumerate(ratio_grid):
-    sig_sp_sim = 0.87
+    sig_sp_sim = 0.786
     sig_wp_sim = rat * sig_sp_sim
     w_cnt = r_cnt = 0
     for k_sim in range(n_mc_sp):
@@ -243,6 +263,7 @@ assert float(np.array(mc_wrong)[ratio_grid >= 1.0][0]) > 45.0
 obs_ratio = np.sqrt(lib_sp["variance_components"]["whole_plot"] / lib_sp["variance_components"]["subplot"])
 
 fig, axes = figure(1, 2)
+leg_kw = {"frameon": True, "facecolor": "white", "framealpha": 0.92, "edgecolor": "#cccccc"}
 
 # Panel (a): All 9 oven heats showing vertical whole-plot shifts vs consistent within-heat recipe ordering
 day_colors = [COLORS["indigo"], COLORS["cerulean"], COLORS["crimson"]]
@@ -257,31 +278,39 @@ for d_val in (1, 2, 3):
         pts_rc = sub_d[sub_d["recipe"] == r_code].sort_values("temperature")
         axes[0].scatter(pts_rc["temperature"].to_numpy(dtype=float) + offset, pts_rc["score"].to_numpy(), marker=mk, s=26, color=day_colors[d_val - 1], alpha=0.85)
 
-axes[0].set_xlabel("Oven whole-plot temperature T (deg C)")
+axes[0].set_xlabel(r"Oven whole-plot temperature $T$ ($^\circ$C)")
 axes[0].set_ylabel("Product quality score (pts)")
 axes[0].set_xticks([160, 180, 200])
-axes[0].set_ylim(67.0, 80.5)
-axes[0].legend(loc="lower right")
+axes[0].set_ylim(65.5, 80.8)
+axes[0].legend(loc="lower center", **leg_kw)
 panel_label(axes[0], "(a)", "Nine whole-plot heats (R3 = ^)")
 
 # Panel (b): Tier-1 analytical Eq. (14.7) vs Monte Carlo Type I error inflation
 axes[1].plot(ratio_fine, exact_false_pos_fine, "-", color=COLORS["crimson"], lw=1.8, label="Exact Eq. (14.7) wrong test")
 axes[1].scatter(ratio_grid, mc_wrong, marker="s", s=34, facecolor="white", edgecolor=COLORS["crimson"], lw=1.4, zorder=4, label="Monte Carlo wrong (CRD)")
-axes[1].plot(ratio_grid, mc_right, "o-", color=COLORS["cobalt"], lw=1.7, label="Split-plot test (MS_A / MS_WP)")
-axes[1].axvline(obs_ratio, color=COLORS["plum"], ls=":", lw=1.3, label=f"Oven data ratio = {obs_ratio:.2f}")
+axes[1].plot(ratio_grid, mc_right, "o-", color=COLORS["cobalt"], lw=1.7, label=r"Split-plot test ($MS_A / MS_{\mathrm{WP}}$)")
+axes[1].axvline(obs_ratio, color=COLORS["plum"], ls=":", lw=1.3, label=rf"Oven data ratio $= {obs_ratio:.2f}$")
 axes[1].axhline(5.0, color=COLORS["muted"], ls="--", lw=1.0)
-axes[1].set_xlabel("Stratum SD ratio sigma_WP / sigma_SP (-)")
+axes[1].set_xlabel(r"Stratum SD ratio $\sigma_{\mathrm{WP}} / \sigma_{\mathrm{SP}}$ (-)")
 axes[1].set_ylabel("Null Type I false-positive rate (%)")
 axes[1].set_ylim(0.0, 100.0)
-axes[1].legend(loc="lower right", bbox_to_anchor=(0.99, 0.14))
+axes[1].legend(loc="lower right", bbox_to_anchor=(0.99, 0.12), **leg_kw)
 panel_label(axes[1], "(b)", "Whole-plot pseudoreplication")
 
 show_figure(fig, "ch14_oven_strata_and_pseudoreplication")
 
 # %% [markdown]
-# ### Workflow B: Precision Asymmetry and Power Allocation Across Strata
+# ### Workflow B: Precision Asymmetry, Cross-Stratum Contrasts, and Power Allocation
 #
-# Let us compare the individual $95\%$ contrast intervals for oven temperatures (whole-plot stratum, $df_{\text{WP}} = 4$ ) versus dough recipes (subplot stratum, $df_{\text{SP}} = 18$ ), and use `special.ncf_cdf` to compute exact statistical power for detecting a $\Delta = 3.0\text{ pts}$ shift between two factor levels as the number of replicate days $r$ grows from $2$ to $10$.
+# Let us compare the $95\%$ contrast intervals for oven temperatures (whole-plot stratum, $df_{\text{WP}} = 4$ ) versus dough recipes (subplot stratum, $df_{\text{SP}} = 18$ ), and also derive the **cross-stratum standard error** when comparing two temperatures *at a single fixed recipe* (say $\bar{y} _{\cdot, 180, \text{R3}} - \bar{y} _{\cdot, 160, \text{R3}}$ ):
+# 1. From Equation (14.1), averaging over $r$ replicate days at fixed temperature $j$ and fixed recipe $k$ leaves error $\bar{\eta} _{\cdot j} + \bar{\varepsilon} _{\cdot j k}$, which has variance $(\sigma_{\text{WP}}^2 + \sigma_{\text{SP}}^2) / r$. Subtracting two independent heats $j \neq j'$ doubles that variance to $\frac{2}{r}(\sigma_{\text{WP}}^2 + \sigma_{\text{SP}}^2)$.
+# 2. Re-expressing $\sigma_{\text{WP}}^2 + \sigma_{\text{SP}}^2$ in terms of the unbiased stratum expectations $\mathbb{E}[MS_{\text{WP}}] = \sigma_{\text{SP}}^2 + b\sigma_{\text{WP}}^2$ and $\mathbb{E}[MS_{\text{SP}}] = \sigma_{\text{SP}}^2$ gives
+#
+#    $$
+#    \sigma_{\text{WP}}^2 + \sigma_{\text{SP}}^2 = \frac{1}{b}\left(\sigma_{\text{SP}}^2 + b\sigma_{\text{WP}}^2\right) + \frac{b - 1}{b}\sigma_{\text{SP}}^2 = \frac{1}{b}\mathbb{E}[MS_{\text{WP}}] + \frac{b - 1}{b}\mathbb{E}[MS_{\text{SP}}].
+#    $$
+#
+# 3. For $b = 4$ co-baked recipes per heat, passing `[ms_wp_obs, ms_sp_obs]` with `weights=[1/4, 3/4]` into `anova.satterthwaite` yields $M_{\text{cross}} = \frac{1}{4}MS_{\text{WP}} + \frac{3}{4}MS_{\text{SP}}$ and fractional degrees of freedom $\hat{\nu}_{\text{cross}}$, so $\operatorname{SE}(\bar{y} _{\cdot j k} - \bar{y} _{\cdot j' k}) = \sqrt{2 M_{\text{cross}} / r}$. We then use `special.ncf_cdf` to compute exact statistical power for detecting a $\Delta = 3.0\text{ pts}$ shift as replicate days $r$ grow from $2$ to $10$.
 
 # %%
 ms_wp_obs = lib_sp["ms"]["whole-plot error"]
@@ -328,7 +357,7 @@ for rv in r_days:
 
 fig, axes = figure(1, 2)
 
-comp_names = ["180 - 160 C (WP)", "200 - 160 C (WP)", "200 - 180 C (WP)", "R3 - R1 (SP)", "R3 - R2 (SP)", "R3 - R4 (SP)"]
+comp_names = [r"$180 - 160\,^\circ$C (WP)", r"$200 - 160\,^\circ$C (WP)", r"$200 - 180\,^\circ$C (WP)", "R3 - R1 (SP)", "R3 - R2 (SP)", "R3 - R4 (SP)"]
 comp_ests = np.array(
     [
         t_means[180] - t_means[160],
@@ -343,25 +372,26 @@ comp_hws = np.array([hw_temp, hw_temp, hw_temp, hw_rec, hw_rec, hw_rec])
 y_pos = np.arange(len(comp_names))
 
 axes[0].axvline(0.0, color=COLORS["muted"], ls=":", lw=1.0)
-axes[0].errorbar(comp_ests[:3], y_pos[:3], xerr=comp_hws[:3], fmt="s", color=COLORS["crimson"], capsize=3.5, label="Whole-plot (df = 4)")
-axes[0].errorbar(comp_ests[3:], y_pos[3:], xerr=comp_hws[3:], fmt="o", color=COLORS["cobalt"], capsize=3.5, label="Subplot (df = 18)")
+axes[0].errorbar(comp_ests[:3], y_pos[:3], xerr=comp_hws[:3], fmt="s", color=COLORS["crimson"], capsize=3.5, label=r"Whole-plot ($df = 4$)")
+axes[0].errorbar(comp_ests[3:], y_pos[3:], xerr=comp_hws[3:], fmt="o", color=COLORS["cobalt"], capsize=3.5, label=r"Subplot ($df = 18$)")
 axes[0].axhline(2.5, color=COLORS["ink"], lw=0.7, ls="--")
 axes[0].set_yticks(y_pos)
 axes[0].set_yticklabels(comp_names)
-axes[0].set_xlabel("Estimated score difference +- 95% CI (pts)")
-axes[0].set_xlim(-9.5, 10.8)
-axes[0].legend(loc="upper left")
+axes[0].set_xlabel(r"Estimated score difference $\pm$ 95% CI (pts)")
+axes[0].set_xlim(-10.8, 10.8)
+axes[0].set_ylim(-0.5, 5.75)
+axes[0].legend(loc="upper left", **leg_kw)
 panel_label(axes[0], "(a)", "Two-stratum confidence intervals")
 
-axes[1].plot(r_days, pow_sp_b4, "o-", color=COLORS["cobalt"], lw=1.8, label="Subplot factor (b = 4)")
-axes[1].plot(r_days, pow_wp_b4, "s-", color=COLORS["crimson"], lw=1.8, label="Whole-plot factor (b = 4)")
-axes[1].plot(r_days, pow_wp_b8, "^--", color=COLORS["coral"], lw=1.6, label="Whole-plot factor (double b = 8)")
+axes[1].plot(r_days, pow_sp_b4, "o-", color=COLORS["cobalt"], lw=1.8, label=r"Subplot factor ($b = 4$)")
+axes[1].plot(r_days, pow_wp_b4, "s-", color=COLORS["crimson"], lw=1.8, label=r"Whole-plot factor ($b = 4$)")
+axes[1].plot(r_days, pow_wp_b8, "^--", color=COLORS["coral"], lw=1.6, label=r"Whole-plot factor (double $b = 8$)")
 axes[1].axhline(80.0, color=COLORS["muted"], ls=":", lw=1.1, label="80% target power")
-axes[1].set_xlabel("Replicate production days r (-)")
-axes[1].set_ylabel("Exact power for Delta = 3.0 pts (%)")
+axes[1].set_xlabel(r"Replicate production days $r$ (-)")
+axes[1].set_ylabel(r"Exact power for $\Delta = 3.0$ pts (%)")
 axes[1].set_xticks(r_days)
 axes[1].set_ylim(0.0, 105.0)
-axes[1].legend(loc="center left")
+axes[1].legend(loc="upper left", bbox_to_anchor=(0.02, 0.77), **leg_kw)
 panel_label(axes[1], "(b)", "Power: more trays vs more heats")
 
 show_figure(fig, "ch14_precision_and_design_allocation")
@@ -369,9 +399,9 @@ show_figure(fig, "ch14_precision_and_design_allocation")
 # %% [markdown]
 # ### How to Read Figures 1 and 2
 #
-# - **Figure 1(a)** plots all $36$ observations across the nine oven heats (Day 1 indigo, Day 2 cerulean, Day 3 crimson). On Day 3 at $200\text{ }^\circ\text{C}$, the entire 4-tray heat dropped by $\approx 5\text{ pts}$ relative to Days 1 and 2 ( $\eta_{3,200}$ ), yet inside all nine heats Recipe `R3` (upward triangle) sits consistently at the top of its 4-tray cluster. That separation produces $MS_{\text{WP}} = 33.36$ versus $MS_{\text{SP}} = 0.761\text{ pts}^2$.
-# - **Figure 1(b)** benchmarks Equation (14.7) (solid crimson curve) against $600$ trial Monte Carlo realizations (open squares). Even $\sigma_{\text{WP}} / \sigma_{\text{SP}} = 1.0$ inflates false positives past $50\%$; at the oven dataset's observed ratio ( $3.27$, dotted plum line), naive CRD analysis falsely rejects a null temperature $92\%$ of the time, whereas the valid split-plot $F$ test (cobalt) holds $5\%$.
-# - **Figure 2(a)** contrasts individual $95\%$ confidence bars across strata: whole-plot temperature differences carry $\pm 6.55\text{ pts}$ uncertainty bars (all overlapping zero), whereas subplot recipe differences carry $\pm 0.86\text{ pts}$ bars, proving cleanly that Recipe `R3` outperforms `R1`, `R2`, and `R4` by $2.2$ to $3.2\text{ pts}$.
+# - **Figure 1(a)** plots all $36$ observations across the nine oven heats (Day 1 indigo, Day 2 cerulean, Day 3 crimson). On Day 3 at $200\text{ }^\circ\text{C}$, the entire 4-tray heat dropped by $\approx 5\text{ pts}$ relative to Days 1 and 2 ( $\eta_{3,200}$ ), yet inside all nine heats Recipe `R3` (upward triangle) sits consistently at the top of its 4-tray cluster. That separation produces $MS_{\text{WP}} = 27.45$ versus $MS_{\text{SP}} = 0.619\text{ pts}^2$ (a $44.4$ fold mean-square ratio).
+# - **Figure 1(b)** benchmarks Equation (14.7) (solid crimson curve) against $600$ trial Monte Carlo realizations (open squares). Even $\sigma_{\text{WP}} / \sigma_{\text{SP}} = 1.0$ inflates false positives past $50\%$; at the oven dataset's observed ratio ( $3.29$, dotted plum line), naive CRD analysis falsely rejects a null temperature $92\%$ of the time, whereas the valid split-plot $F$ test (cobalt) holds $5\%$.
+# - **Figure 2(a)** contrasts individual $95\%$ confidence bars across strata: whole-plot temperature differences carry $\pm 5.94\text{ pts}$ uncertainty bars (all overlapping zero), whereas subplot recipe differences carry $\pm 0.78\text{ pts}$ bars, proving cleanly that Recipe `R3` outperforms `R1`, `R2`, and `R4` by $2.2$ to $3.2\text{ pts}$.
 # - **Figure 2(b)** shows why stuffing more trays into each oven heat (`double b = 8`, coral dashed curve) barely lifts whole-plot temperature power by $1\%$: in $\lambda_{\text{WP}} = rb\sum\alpha_j^2 / (\sigma_{\text{SP}}^2 + b\sigma_{\text{WP}}^2)$, $b$ cancels out once $b\sigma_{\text{WP}}^2 \gg \sigma_{\text{SP}}^2$. Only running additional independent oven heats (increasing $r$ ) raises whole-plot power.
 
 # %% [markdown]
@@ -397,17 +427,19 @@ show_figure(fig, "ch14_precision_and_design_allocation")
 #
 # An interaction asks whether the difference between two recipes (say `R3 - R1`) changes when we move from $160\text{ }^\circ\text{C}$ to $200\text{ }^\circ\text{C}$. Inside any single $160\text{ }^\circ\text{C}$ oven heat $(i, 160)$, both `R3` and `R1` experience the *exact same* whole-plot thermal error $\eta_{i,160}$, so their difference $y_{i,160,\text{R3}} - y_{i,160,\text{R1}} = (\beta_{\text{R3}} - \beta_{\text{R1}}) + [(\alpha\beta) _{160,\text{R3}} - (\alpha\beta) _{160,\text{R1}}] + (\varepsilon_{i,160,\text{R3}} - \varepsilon_{i,160,\text{R1}})$ cancels $\eta_{i,160}$ completely. Comparing those within-heat differences across temperatures therefore depends only on $\sigma_{\text{SP}}^2$.
 # </details>
-#
+
+# %% [markdown]
 # <details>
 # <summary><strong>Self-Check Question 2: A technician sorts a planned 16-run 2^4 factorial by Factor A and runs all 8 (-1) runs on Monday morning in one autoclave cycle and all 8 (+1) runs on Monday afternoon in a second cycle. Can Factor A be tested validly?</strong></summary>
 #
 # No. Only two whole plots (two autoclave cycles) were executed—one at $A = -1$ and one at $A = +1$ —leaving zero replicate autoclave cycles at the same temperature ( $df_{\text{WP}} = 0$ ). Factor $A$ is 100% confounded with the difference between the morning and afternoon autoclave cycles, whereas $B, C, D$ and all $AX$ interactions remain estimable in the subplot stratum if randomized within each cycle.
 # </details>
-#
+
+# %% [markdown]
 # <details>
 # <summary><strong>Self-Check Question 3: Compared with a Completely Randomized Design (CRD) of the same total run size N = 36, can a split-plot design actually provide HIGHER power for the subplot factor?</strong></summary>
 #
-# Yes. In a CRD across $36$ independent oven heats, heat-to-heat variance $\sigma_{\text{WP}}^2$ enters *every* observation independently, giving error variance $\sigma_{\text{CRD}}^2 = \sigma_{\text{WP}}^2 + \sigma_{\text{SP}}^2 \approx 8.91\text{ pts}^2$ for all factors. Grouping the $4$ recipes inside shared oven heats acts as complete blocking for the recipes, stripping $\sigma_{\text{WP}}^2$ out of the subplot stratum and dropping recipe error variance to $\sigma_{\text{SP}}^2 = 0.76\text{ pts}^2$ —an $11\times$ variance reduction for recipes and recipe-by-temperature interactions.
+# Yes. In a CRD across $36$ independent oven heats, heat-to-heat variance $\sigma_{\text{WP}}^2$ enters *every* observation independently, giving error variance $\hat{\sigma} _{\text{CRD}}^2 = \hat{\sigma} _{\text{WP}}^2 + \hat{\sigma} _{\text{SP}}^2 = 6.71 + 0.62 = 7.33\text{ pts}^2$ for all factors. Grouping the $4$ recipes inside shared oven heats acts as complete blocking for the recipes, stripping $\sigma_{\text{WP}}^2$ out of the subplot stratum and dropping recipe error variance to $\hat{\sigma}_{\text{SP}}^2 = 0.62\text{ pts}^2$ —an $11.8\times$ variance reduction for recipes and recipe-by-temperature interactions.
 # </details>
 
 # %% [markdown]

@@ -1,16 +1,28 @@
 # %% [markdown]
-# # 07 · Worked Solutions: Central Composite Designs and the Second-Order Model
+# # 07 · Worked Solutions — Central Composite Designs and the Second-Order Model
 #
-# Companion worked solutions for [Chapter 07 — Central Composite Designs and the Second-Order Response-Surface Model](../notebooks/07_central_composite_designs_and_the_second_order_model.ipynb). Each solution derives the underlying linear-model identity, verifies numerical accuracy via explicit `assert` statements, and interprets the process-engineering implications.
+# Companion self-study worked solutions for [Chapter 07 — Central Composite Designs and the Second-Order Response-Surface Model](../notebooks/07_central_composite_designs_and_the_second_order_model.ipynb). Every exercise guides you from the practical process-engineering goal and linear-algebra derivation through annotated NumPy verification (`assert` checks) to a complete walkthrough of the printed output tables and diagnostic plots.
 
 # %% [markdown]
 # ## Exercise 1 — [Verify] Equiradial Near-Singularity When Center Runs Are Omitted
 #
-# ### Mathematical Derivation
+# ### Problem Goal and Engineering Strategy
 #
-# On an exact $k = 2$ rotatable CCD without center runs ( $N = 8$, $\alpha = \sqrt{2}$ ), every factorial row $(\pm 1, \pm 1)$ and every axial row $(\pm\sqrt{2}, 0)$ or $(0, \pm\sqrt{2})$ satisfies $x_{u1}^2 + x_{u2}^2 = 2$, creating the exact linear dependence $\mathbf{x} _1^2 + \mathbf{x} _2^2 - 2\mathbf{1} _8 = \mathbf{0}$. In `models.montgomery_chemical_ccd()`, the printed axial coordinate is rounded to $a = 1.414$, so $a^2 = 1.999396 = 2 - \delta$ with $\delta = 6.04 \times 10^{-4}$. Writing the first column, fifth column, and sixth column combination $\mathbf{v} = \mathbf{x} _1^2 + \mathbf{x} _2^2 - 2\mathbf{1} _8$ gives zeros on the 4 corner runs and $-\delta$ on the 4 axial runs, with Euclidean norm $\lVert \mathbf{v} \rVert_2 = 2\delta \approx 1.21 \times 10^{-3}$.
+# Newcomers to Central Composite Designs often ask why $3$ to $6$ runs are spent repeating the exact same center point $(0, 0)$ instead of saving budget by running only the $4$ factorial corners and $4$ axial stars (`N = 8` for `p = 6` parameters). Our goal is to fit the second-order model to the 8 perimeter runs of `models.montgomery_chemical_ccd()` (`n_C = 0`), explain algebraically why textbook rounding of $\sqrt{2} \approx 1.414$ masks an exact rank-5 singularity behind a huge condition number, verify the $>600\times$ explosion in intercept standard error $\mathrm{SE}(\hat{\beta} _0)$, and diagnose a subtle overfitting trap in the remaining slope standard errors.
 #
-# Because $\mathbf{v}$ is nearly zero, $(\mathbf{M}^\top \mathbf{M})^{-1}$ acquires an eigenvalue proportional to $\delta^{-2} \approx 2.7 \times 10^6$ aligned with $( -2, 0, 0, 0, +1, +1 )^\top$. Consequently, $\mathrm{SE}(\hat{\beta} _0)$ and $\mathrm{SE}(\hat{\beta} _{jj})$ blow up proportionally to $\sigma / \delta$, while dropping all 5 center runs eliminates every replicated setting ( $G = N = 8$ ), leaving $df_{\mathrm{PE}} = 0$ and making Lack of Fit untestable.
+# ### Step-by-Step Mathematical Derivation
+#
+# On an **exact** $k = 2$ rotatable CCD without center runs ( $N = 8$, $\alpha = \sqrt{2}$ ), every corner $(\pm 1, \pm 1)$ has $x_{u1}^2 + x_{u2}^2 = 1 + 1 = 2$, and every axial star $(\pm\sqrt{2}, 0)$ or $(0, \pm\sqrt{2})$ also has $x_{u1}^2 + x_{u2}^2 = 2 + 0 = 2$. Thus the linear combination of columns $\mathbf{v} = \mathbf{x} _1^2 + \mathbf{x} _2^2 - 2\mathbf{1} _8$ is identically $\mathbf{0} _8$, dropping $\operatorname{rank}(\mathbf{M})$ from $6$ to $5$.
+#
+# Why does `mc["X"][:8]` not throw a zero-pivot error? Because Montgomery's printed table rounds $\alpha$ to three decimal places, $a = 1.414$, so on the 4 axial rows $a^2 = 1.999396 = 2 - \delta$ with tiny discrepancy $\delta = 6.04 \times 10^{-4}$:
+#
+# $$
+# \mathbf{v} = \mathbf{x}_1^2 + \mathbf{x}_2^2 - 2\mathbf{1}_8 = (0, 0, 0, 0, -\delta, -\delta, -\delta, -\delta)^\top, \qquad \lVert \mathbf{v} \rVert_2 = \sqrt{4\delta^2} = 2\delta = 1.208 \times 10^{-3}. \tag{S7.1}
+# $$
+#
+# Look closely at what Equation (S7.1) forces OLS to do on the 8-run fit:
+# 1. Because $\lVert \mathbf{v} \rVert_2 \approx 1.2 \times 10^{-3}$ is nonzero by floating-point rounding, $\mathbf{M}$ technically has rank $6$, but $(\mathbf{M}^\top \mathbf{M})^{-1}$ acquires a gigantic eigenvalue proportional to $\delta^{-2} \approx 2.74 \times 10^6$ along direction $(-2, 0, 0, 0, +1, +1)^\top$, blowing up $\mathrm{SE}(\hat{\beta} _0)$ and $\mathrm{SE}(\hat{\beta} _{jj})$ proportionally to $\hat{\sigma} / \delta$.
+# 2. Worse yet, notice from Equation (S7.1) that $-\mathbf{v} / \delta = (0, 0, 0, 0, 1, 1, 1, 1)^\top$ is **an exact indicator variable for the 4 axial star runs versus the 4 corner runs**. With $p = 6$ parameters fitted to $N = 8$ points ( leaving only $df_{\mathrm{resid}} = 2$ ), OLS uses huge cancelling values of $\hat{\beta} _0 \approx -1164$ and $\hat{\beta} _{11}, \hat{\beta} _{22} \approx +621$ to fit out the random noise difference between the corner mean and axial mean, artificially collapsing the 2-df residual standard deviation $\hat{\sigma}$ and making orthogonal linear slope standard errors look deceptively tiny. Whenever a regression output pairs giant intercept/quadratic standard errors with implausibly tiny linear standard errors, check `np.linalg.cond(M)` and `df_resid` immediately.
 
 # %%
 from engdoe import datasets, linmod, models, rsm, special as sf
@@ -37,25 +49,35 @@ table(
     ["Term", "13-run coef", "13-run SE [wt%]", "8-run coef (n_C=0)", "8-run SE [wt%]"],
     fmt="%.3f",
 )
-print(f"Model-matrix condition number: 13-run CCD = {cond_full:.2f}, 8-run (n_C = 0) = {cond_no_ctr:.1f}")
+print(
+    f"Condition number: 13-run CCD = {cond_full:.2f}, 8-run (n_C = 0) = {cond_no_ctr:.1f}; "
+    f"residual sigma_hat: 13-run = {fit_full['sigma']:.3f} wt% (7 df) vs 8-run = {fit_no_ctr['sigma']:.3f} wt% (2 df)"
+)
 
 # %% [markdown]
-# ### Physical Interpretation
+# ### Walkthrough of Printed Results
 #
-# Without center points, the 8 perimeter runs pin down the difference $\hat{\beta} _{11} - \hat{\beta} _{22}$ and linear/interaction slopes accurately ( notice `x1`, `x2`, and `x1x2` keep $\mathrm{SE} < 0.05\ \mathrm{wt\%}$ ), but they have virtually zero leverage to distinguish how high the dome rises at the center ( $\hat{\beta} _0$ swings wildly to $-1164.0\ \mathrm{wt\%} \pm 74.9\ \mathrm{wt\%}$, over $600\times$ the 13-run $\mathrm{SE}$ of $0.119\ \mathrm{wt\%}$ ) versus how fast both pure quadratics bend together. Three to five center replicates cure this ill-conditioning completely.
+# Inspect every row of that comparison table—it contains two classic lessons for self-study:
+# - **Catastrophic intercept & pure-quadratic blow-up:** Dropping the 5 center runs spikes the model-matrix condition number from a healthy `2.90` to `14045.7`. Because the 8 perimeter runs all sit near radius $\sqrt{2}$, OLS hallucinates an unphysical negative yield at the reactor center (`-1163.972 ± 74.865 wt%` vs. true `+79.940 ± 0.119 wt%`, a $629\times$ inflation in standard error) balanced by absurd positive pure quadratics (`+620.673` and `+621.048 wt%` instead of `-1.376` and `-1.001 wt%`), while `df_PE` drops to `0` so Lack of Fit cannot even be tested.
+# - **Why did `8-run SE` on `x1` and `x2` drop from `0.094` to `0.011 wt%`? ( Overfitting illusion ):** Notice that the linear and interaction estimates themselves (`+0.995`, `+0.515`, `+0.250`) stayed unchanged because odd columns are orthogonal to center runs and quadratics, yet their reported standard errors shrank by more than eightfold (`0.094 -> 0.011`). Did deleting data somehow make linear slopes $8\times$ more accurate? Not at all: as shown in Equation (S7.1), the collinear quadratic combination soaked up 1 degree of freedom of random corner-vs-star noise, leaving only $df_{\mathrm{resid}} = 8 - 6 = 2$ residual degrees of freedom that happened to have tiny residual spread (`sigma_hat = 0.032 wt%` vs. true `0.266 wt%`). Appending $n_C = 5$ center runs restores well-conditioned curvatures (`cond = 2.90`) and honest `7`-df error estimation.
 
 # %% [markdown]
 # ## Exercise 2 — [Diagnose] Rotatable vs. Face-Centered Prediction Variance in Three Factors
 #
-# ### Mathematical Derivation
+# ### Problem Goal and Engineering Strategy
 #
-# For $k = 3$ with $n_C = 6$ ( $N = 20, p = 10$ ), the scaled prediction variance at location $\mathbf{x}$ is:
+# When $k = 3$ equipment bounds restrict every factor to $[-1, +1]^3$, engineers replace the 5-level rotatable CCD ( $\alpha_{\mathrm{rot}} = 8^{1/4} \approx 1.6818$ ) with a 3-level face-centered CCD ( $\alpha_{\mathrm{face}} = 1.0$ ). Both use $N = 8 + 6 + 6 = 20$ runs ( with $n_C = 6$ ) to estimate $p = 10$ parameters. Our goal is to evaluate Scaled Prediction Variance $\operatorname{SPV}(\mathbf{x})$ at three diagnostic points—cube face $(1, 0, 0)$, star radius $(1.6818, 0, 0)$, and cube corner $(1, 1, 1)$ —to prove that prediction precision on a non-rotatable cuboidal design depends strongly on **compass direction**, not merely distance from the center.
+#
+# ### Step-by-Step Mathematical Derivation
+#
+# Recall $\operatorname{SPV}(\mathbf{x}) = N \mathbf{f}(\mathbf{x})^\top (\mathbf{M}^\top \mathbf{M})^{-1}\mathbf{f}(\mathbf{x})$ from Equation (7.3)/(8.3):
 #
 # $$
-# \operatorname{SPV}(\mathbf{x}) = N \mathbf{f}(\mathbf{x})^\top (\mathbf{M}^\top \mathbf{M})^{-1}\mathbf{f}(\mathbf{x}) = \frac{N}{\sigma^2}\operatorname{Var}[\hat{y}(\mathbf{x})]. \tag{S7.1}
+# \rho_{\mathrm{face}} = \lVert(1,0,0)\rVert_2 = 1.000, \qquad \rho_{\mathrm{star}} = \lVert(1.6818,0,0)\rVert_2 = 1.682, \qquad \rho_{\mathrm{corner}} = \lVert(1,1,1)\rVert_2 = \sqrt{3} \approx 1.732. \tag{S7.2}
 # $$
 #
-# The rotatable CCD places its 6 axial runs outside the cube at $\alpha_{\mathrm{rot}} = 8^{1/4} \approx 1.6818$ ( radius $1.6818$, close to the corner radius $\sqrt{3} \approx 1.7321$ ), making $\operatorname{SPV}(\mathbf{x})$ depend strictly on $\rho = \lVert \mathbf{x} \rVert_2$. The face-centered CCD pulls its axial runs back onto the cube faces at $\alpha_{\mathrm{face}} = 1.0$, concentrating support inside $[-1, +1]^3$: it holds SPV well-bounded at the cube corners $(1, 1, 1)$ ( $\operatorname{SPV} = 15.86$, nearly $4\times$ smaller than at the slightly closer axial radius $1.6818$ ) because $8$ factorial runs anchor the corners, while suffering severe quartic variance growth ( $\operatorname{SPV} = 61.06$ ) if extrapolated outside the cube along a coordinate axis to $(1.6818, 0, 0)$.
+# - On the **rotatable CCD**, fourth moments satisfy $\sum x_{ui}^4 = 3\sum x_{ui}^2 x_{uj}^2 = 24$, so $\operatorname{SPV}(\mathbf{x})$ is a pure quartic polynomial in $\rho = \lVert \mathbf{x} \rVert_2$: because $1.682 < 1.732$, its SPV at the star radius must be slightly *smaller* than at the cube corner.
+# - On the **face-centered CCD**, $\sum x_{ui}^4 = 8 + 2(1^4) = 10 \neq 24$: all $8$ factorial corners anchor the space diagonals out to $\rho = 1.732$, whereas along a coordinate axis $(x_1, 0, 0)$ no data exist beyond the face point $x_1 = \pm 1.0$. Stepping out along the axis to $x_1 = 1.6818$ multiplies $x_1^2 = 2.828$ without corner co-support, causing quartic extrapolation variance $\operatorname{Var}(\hat{\beta} _{11}) x_1^4$ to surge past $60$ even though $(1.6818, 0, 0)$ is *closer to the origin* than the well-supported corner $(1, 1, 1)$.
 
 # %%
 terms3 = linmod.polynomial_terms(3, 2)
@@ -80,19 +102,32 @@ table(
 )
 
 # %% [markdown]
-# ### Physical Interpretation
+# ### Walkthrough of Printed Results
 #
-# When $[-1, +1]^3$ represents hard safety or equipment walls that can never be exceeded, predictions outside $[-1, +1]^3$ are physically irrelevant and the face-centered CCD provides competitive precision across faces and corners using only three factor levels per variable. When $[-1, +1]^3$ is merely an exploratory sub-region inside a larger vessel envelope, the rotatable CCD keeps prediction precision isotropic across all search directions out to $\rho \approx 1.7$.
+# Compare the two SPV columns across radii `1.000`, `1.682`, and `1.732`:
+# - **Rotatable CCD:** SPV climbs smoothly and monotonically with radius $\rho$ regardless of direction (`3.907 -> 12.146 -> 13.395`).
+# - **Face-centered CCD:** At the cube corner $(1, 1, 1)$ ( $\rho = 1.732$, inside its cuboidal design boundary ), SPV remains well controlled at `15.864` ( equivalent to $20 / 15.86 = 1.26$ direct replicates ). Yet at the slightly *smaller* radius $\rho = 1.682$ along the coordinate axis $(1.682, 0, 0)$ ( outside its $[-1, +1]^3$ face boundary ), SPV explodes by a *factor of 3.85* to `61.060` ( over $5\times$ higher than the rotatable CCD's `12.146` ). Lesson: face-centered CCDs are purpose-built for strict cuboidal boxes $[-1, +1]^k$ where axial excursions beyond $\pm 1$ never occur, whereas rotatable CCDs are superior whenever the search region is spherical and all directions out to $\rho = \alpha_{\mathrm{rot}}$ are physically accessible.
 
 # %% [markdown]
 # ## Exercise 3 — [Extend] General Lack-of-Fit Partitioning and Cubic Misspecification Detection
 #
-# ### Mathematical Derivation
+# ### Problem Goal and Engineering Strategy
 #
-# Grouping the $N$ rows of $\mathbf{X}$ into $G$ unique coordinate sites with replicate counts $n_g$ partitions the OLS residual sum of squares $SS_E = \lVert \mathbf{y} - \mathbf{M}\hat{\boldsymbol{\beta}} \rVert_2^2$ into within-site pure error $SS_{\mathrm{PE}} = \sum_{g=1}^G \sum_{m=1}^{n_g} (y_{gm} - \bar{y} _g)^2$ on $df_{\mathrm{PE}} = N - G$ degrees of freedom and between-site model discrepancy $SS_{\mathrm{LOF}} = SS_E - SS_{\mathrm{PE}}$ on $df_{\mathrm{LOF}} = G - p$ degrees of freedom. Because any omitted cubic term $+c_1 x_1^3$ takes identical values at replicated center runs ( $\mathbf{x} = \mathbf{0}$ ), $SS_{\mathrm{PE}}$ remains an unbiased estimator of $(N - G)\sigma^2$, while $x_1^3$ is not spanned by the 10-term quadratic basis across $x_1 \in \{-1.682, -1, 0, +1, +1.682\}$, driving $SS_{\mathrm{LOF}}$ and $F_{\mathrm{LOF}}$ upward.
+# A fitted quadratic polynomial is trustworthy only when its systematic residual discrepancy across distinct design sites is comparable to pure experimental repeatability. Our goal is to write a general, order-independent `lack_of_fit_from_scratch(X, y, order=2)` routine that groups arbitrarily ordered replicate rows of $\mathbf{X}$, verifies machine-precision agreement with `rsm.second_order_fit` on both `montgomery_chemical_ccd` and `viscosity_ccd.csv`, and demonstrates how $F_{\mathrm{LOF}}$ catches an omitted cubic nonlinearity $+6.5 T^3$ injected into the polymer viscosity surface.
+#
+# ### Step-by-Step Mathematical Derivation
+#
+# Given $N$ runs visiting $G$ unique rounded coordinate rows $\{\mathbf{z} _1, \dots, \mathbf{z} _G\}$ with group counts $n_g \ge 1$ ( $\sum_{g=1}^G n_g = N$ ) and a polynomial basis of $p < G$ columns:
+#
+# $$
+# SS_{\mathrm{PE}} = \sum_{g : n_g > 1} \sum_{m=1}^{n_g} (y_{gm} - \bar{y}_g)^2 \quad (df_{\mathrm{PE}} = N - G), \qquad SS_{\mathrm{LOF}} = SS_E - SS_{\mathrm{PE}} \quad (df_{\mathrm{LOF}} = G - p). \tag{S7.3}
+# $$
+#
+# Why does an omitted odd cubic term $+6.5 T^3$ trigger $F_{\mathrm{LOF}} = (SS_{\mathrm{LOF}} / df_{\mathrm{LOF}}) / (SS_{\mathrm{PE}} / df_{\mathrm{PE}})$ so cleanly on a rotatable CCD? First, at all $6$ replicated center runs, $T = 0 \implies 6.5 T^3 = 0$, so $SS_{\mathrm{PE}}$ remains a completely **uncontaminated** estimate of pure measurement variance $\sigma^2$. Second, across the five distinct temperature levels $T \in \{-1.682, -1, 0, +1, +1.682\}$, $T^3$ is orthogonal to even columns $(1, T^2, S^2, A^2)$ and cannot be matched simultaneously at $\pm 1$ ( where $T^3 = T$ ) and $\pm 1.682$ ( where $T^3 = 2.828 T$ ) by any linear slope $\beta_T T$: the linear compromise leaves an alternating S-shaped cubic discrepancy across $(-1.682, -1, 0, +1, +1.682)$ that pours directly into $SS_{\mathrm{LOF}}$.
 
 # %%
 def lack_of_fit_from_scratch(X: np.ndarray, y: np.ndarray, order: int = 2) -> dict:
+    """Partition OLS residual SS into Pure Error (within-site) and Lack of Fit (between-site)."""
     X_arr = np.atleast_2d(np.asarray(X, dtype=float))
     y_arr = np.asarray(y, dtype=float)
     terms = linmod.polynomial_terms(X_arr.shape[1], order)
@@ -131,7 +166,7 @@ lof_vc = lack_of_fit_from_scratch(Xv, yv)
 assert np.isclose(lof_mc["F"], fit_full["anova"]["lack_of_fit"]["F"], rtol=1e-12)
 assert np.isclose(lof_vc["F"], fit_v["anova"]["lack_of_fit"]["F"], rtol=1e-12)
 
-# Inject strong cubic asymmetry +6.5 * x1^3 into viscosity_surface realizations
+# Inject strong cubic asymmetry +6.5 * T^3 into synthetic viscosity_surface realizations
 g_cub = R(77)
 y_quad_true = np.array([models.viscosity_surface(x, g_cub) for x in Xv])
 y_cubic = y_quad_true + 6.5 * (Xv[:, 0] ** 3)
@@ -141,40 +176,58 @@ assert lof_cubic["p"] < 0.01, f"Cubic misspecification must trigger Lack of Fit 
 
 print(
     f"Quadratic truth LOF: F = {lof_quad['F']:.3f} (p = {lof_quad['p']:.3f}); "
-    f"with +6.5 x1^3 cubic term: F = {lof_cubic['F']:.2f} (p = {lof_cubic['p']:.4e})"
+    f"with +6.5 T^3 cubic term: F = {lof_cubic['F']:.2f} (p = {lof_cubic['p']:.4e})"
 )
 
-# Publication 2-panel figure: (a) Directional SPV profiles for rotatable vs face-centered k=3 CCD; (b) LOF residuals vs T
 r_line = np.linspace(0.0, 1.75, 70)
 axis_pts = np.column_stack([r_line, np.zeros_like(r_line), np.zeros_like(r_line)])
 diag_pts = np.column_stack([r_line / np.sqrt(3.0)] * 3)
 
-fig, axes = figure(1, 2, width=7.6, height=3.3)
+fig, axes = figure(1, 2, width=7.8, height=3.4)
 
 ax0 = axes[0]
 ax0.plot(r_line, rsm.prediction_variance(X_rot3, terms3, axis_pts), "-", color=COLORS["cobalt"], lw=1.8, label="Rotatable (any direction)")
-ax0.plot(r_line, rsm.prediction_variance(X_face3, terms3, axis_pts), "--", color=COLORS["crimson"], lw=1.7, label="Face-centered (along axis)")
+ax0.plot(r_line, rsm.prediction_variance(X_face3, terms3, axis_pts), "--", color=COLORS["crimson"], lw=1.7, label="Face-centered (coordinate axis)")
 ax0.plot(r_line, rsm.prediction_variance(X_face3, terms3, diag_pts), "-.", color=COLORS["plum"], lw=1.6, label="Face-centered (cube diagonal)")
-ax0.set_ylim(0.0, 42.0)
-ax0.set_xlabel("Radial distance rho = ||x||_2 [-]")
-ax0.set_ylabel("Scaled prediction variance SPV [-]")
-ax0.legend(loc="upper left", fontsize=7.4)
+ax0.set_ylim(0.0, 44.0)
+ax0.set_xlabel(r"Radial distance $\rho = \|\mathbf{x}\|_2$")
+ax0.set_ylabel("Scaled prediction variance SPV")
+ax0.legend(loc="upper left", fontsize=7.1, frameon=True, facecolor="white", framealpha=0.92, edgecolor="#cccccc")
 panel_label(ax0, "(a)", "Directional SPV: rotatable vs face CCD")
 
 ax1 = axes[1]
 res_quad = rsm.second_order_fit(Xv, y_quad_true)["resid"]
 res_cub = rsm.second_order_fit(Xv, y_cubic)["resid"]
 ax1.axhline(0.0, ls="--", color=COLORS["muted"], lw=1.1)
-ax1.scatter(Xv[:, 0], res_quad, marker="o", s=28, color=COLORS["cobalt"], alpha=0.8, label=f"Quadratic truth (p_LOF = {lof_quad['p']:.2f})")
-ax1.scatter(Xv[:, 0], res_cub, marker="s", s=30, color=COLORS["crimson"], alpha=0.85, label=f"+6.5 T^3 cubic (p_LOF = {lof_cubic['p']:.1e})")
-ax1.set_xlabel("Coded melt temperature T [-]")
-ax1.set_ylabel("Quadratic-fit residual [mPa s]")
-ax1.legend(loc="upper left", fontsize=7.4)
+ax1.scatter(
+    Xv[:, 0],
+    res_quad,
+    marker="o",
+    s=28,
+    color=COLORS["cobalt"],
+    alpha=0.8,
+    label=rf"Quadratic truth ($p_{{\mathrm{{LOF}}}} = {lof_quad['p']:.2f}$)",
+)
+ax1.scatter(
+    Xv[:, 0],
+    res_cub,
+    marker="s",
+    s=30,
+    color=COLORS["crimson"],
+    alpha=0.85,
+    label=rf"$+6.5\,T^3$ cubic ($p_{{\mathrm{{LOF}}}} = {lof_cubic['p']:.1e}$)",
+)
+ax1.set_ylim(-14.0, 17.5)
+ax1.set_xlabel(r"Coded melt temperature $T$")
+ax1.set_ylabel(r"Quadratic-fit residual ($\mathrm{mPa\cdot s}$)")
+ax1.legend(loc="upper left", fontsize=7.1, frameon=True, facecolor="white", framealpha=0.92, edgecolor="#cccccc")
 panel_label(ax1, "(b)", "S-shaped cubic Lack-of-Fit signature")
 
 show_figure(fig, "sol07_ccd_variance_and_lof")
 
 # %% [markdown]
-# ### Physical Interpretation
+# ### Walkthrough of Printed Results and Two-Panel Figure Guide
 #
-# Panel (a) confirms that the rotatable CCD yields identical scaled prediction variance along coordinate axes and space diagonals, whereas the face-centered CCD diverges strongly by direction—predicting accurately out to $\rho = \sqrt{3}$ along the cube diagonal where corner points reside, yet exploding past $\rho > 1$ along coordinate axes beyond its face points. Panel (b) visualizes how an omitted cubic nonlinearity leaves a characteristic S-shaped residual pattern across the five temperature levels $\{-1.682, -1, 0, +1, +1.682\}$ while leaving the center-point pure-error spread untouched, enabling $F_{\mathrm{LOF}}$ to flag model inadequacy cleanly.
+# - **Lack-of-Fit test sensitivity:** On the true quadratic viscosity surface, $F_{\mathrm{LOF}}$ yields a large, comfortable `p`-value ( $p > 0.30$ ), confirming model adequacy. Adding $+6.5 T^3$ leaves pure error $SS_{\mathrm{PE}}$ untouched while multiplying $F_{\mathrm{LOF}}$ past $20$ ( $p < 10^{-3}$ ), immediately alerting the analyst to transform viscosity ( e.g. $\ln \eta$ ) or narrow the temperature window.
+# - **Figure Panel (a) (`sol07_ccd_variance_and_lof`, left):** Visualizes Exercise 2 continuously across $\rho \in [0, 1.75]$. The rotatable CCD ( solid cobalt ) gives identical SPV in every direction; the face-centered CCD stays well-behaved out to $\rho = \sqrt{3}$ along the corner-supported cube diagonal ( dash-dot plum ), yet shoots past $\operatorname{SPV} = 40$ along the coordinate axis ( dashed crimson ) once $\rho$ exceeds the face boundary $1.0$.
+# - **Figure Panel (b) (`sol07_ccd_variance_and_lof`, right):** Contrasts the unstructured random scatter of residuals under quadratic truth ( cobalt circles ) against the unmistakable S-shaped residual wave across $T \in \{-1.682, -1, 0, +1, +1.682\}$ when $+6.5 T^3$ is omitted ( crimson squares: negative at $-1.682$, positive at $-1.0$, clustered near zero at $0$, negative at $+1.0$, positive at $+1.682$ ). Whenever you encounter a significant Lack-of-Fit F-test in practice, plot ordinary residuals against each individual coded factor $x_j$ just like Panel (b) to diagnose which physical variable carries the unmodeled higher-order nonlinearity.

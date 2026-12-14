@@ -18,7 +18,7 @@
 #
 # ### Engineering Context
 #
-# In semiconductor reactive-ion plasma etching (`models.plasma_etch_one_way`, Montgomery 2017, Example 3.1), silicon-nitride wafers are etched in a single-wafer chamber at $k = 4$ radio-frequency (RF) cathode power levels ( $160, 180, 200, 220\text{ W}$ ), with $n = 5$ independent wafers processed in randomized order per power level ( $N = 20$, residual degrees of freedom $\nu = N - k = 16$ ). Etch rate is measured in angstroms per minute ( $\text{\AA min}^{-1}$ ). The one-way ANOVA rejects equal etch rates overwhelmingly ( $F = 66.80$ against $MS_E = 333.70\text{ (\AA/min)}^2$ ). Depending on how the experiment was chartered, fab engineers ask four distinct follow-up questions:
+# In semiconductor reactive-ion plasma etching (`models.plasma_etch_one_way`, Montgomery 2017, Example 3.1), silicon-nitride wafers are etched in a single-wafer chamber at $k = 4$ radio-frequency (RF) cathode power levels ( $160, 180, 200, 220\text{ W}$ ), with $n = 5$ independent wafers processed in randomized order per power level ( $N = 20$, residual degrees of freedom $\nu = N - k = 16$ ). Etch rate is measured in angstroms per minute ( $\text{\AA min}^{-1}$ ). The one-way ANOVA rejects equal etch rates decisively ( $F = 66.80$ against $MS_E = 333.70\text{ (\AA/min)}^2$ ). Depending on how the experiment was chartered, fab engineers ask four distinct follow-up questions:
 #
 # - **Unstructured recipe selection (all pairs):** Which among all $\binom{4}{2} = 6$ pairs of power levels differ reliably? (Tukey's HSD or Holm's step-down test.)
 # - **Baseline qualification (treatments vs. control):** If $160\text{ W}$ is the legacy production baseline, which of the $k - 1 = 3$ higher power settings exceed baseline by at least $\Delta_{\text{prac}} = 25\text{ \AA min}^{-1}$ (the minimum throughput gain required to justify extra chamber cleaning)? (Dunnett's procedure.)
@@ -27,6 +27,19 @@
 
 # %% [markdown]
 # ## 2. Physical Principles and Mathematical Formulation
+#
+# ### Choosing the Right Post-ANOVA Procedure: Six-Method Decision Table
+#
+# Different multiple-comparison methods are not interchangeable patches for the same problem; each procedure protects a specific *family of engineering questions*, trading generality of protection against confidence-interval width:
+#
+# | Engineering Goal | Family of Comparisons Tested | Recommended Procedure | Simultaneous CIs? | Relative Width ( $k = 4, \nu = 16$ ) |
+# | :--- | :--- | :--- | :--- | :--- |
+# | Test pre-registered mechanistic trends or splits | $1$ to $k - 1$ pre-specified orthogonal contrasts | **Planned Orthogonal Contrasts** (`anova.contrast`) | Individual $(1-\alpha)$ CIs (no multiplicity inflation) | $1.00\times$ ( $2.120 \operatorname{SE}$ ) |
+# | Qualify $k - 1$ new recipes against $1$ plant baseline | $k - 1$ treatment-vs-control pairs | **Dunnett's Test** (`anova.dunnett`) | Yes (exact equicorrelated multivariate $t$ ) | $1.22\times$ ( $2.587 \operatorname{SE}_{\text{pair}}$ ) |
+# | Rank and bound every pair of candidate recipes | All $m = \binom{k}{2}$ pairwise differences | **Tukey's HSD** (`anova.tukey_hsd`) | Yes (exact studentized range) | $1.35\times$ ( $2.861 \operatorname{SE}_{\text{pair}}$ ) |
+# | Maximize test power across $m$ hypotheses (no CIs needed) | Any family of $m$ raw $p$ values | **Holm's Step-Down** (`anova.holm`) | No (sequential rejection / adjusted $p$ values) | N/A (uniformly beats Bonferroni) |
+# | Bound a custom shortlist of $m$ pre-chosen contrasts | Any fixed list of $m$ linear contrasts | **Bonferroni** (`anova.bonferroni`) | Yes (Boole union bound at $\alpha / m$ ) | $1.42\times$ ( $3.008 \operatorname{SE}_{\text{pair}}$ for $m = 6$ ) |
+# | Explore post-hoc multi-group averages after seeing data | Infinitely many contrasts $\sum_{i=1}^k c_i \mu_i = 0$ | **Scheffé's Bound** (`anova.scheffe`) | Yes (Cauchy-Schwarz $F$ projection) | $1.47\times$ ( $3.117 \operatorname{SE}_{\text{pair}}$ ) |
 #
 # ### Familywise Error Rate Inflation and Step-Down Bounds
 #
@@ -47,7 +60,14 @@
 # Q = \frac{\max_{1 \le i \le k} \bar{y}_i - \min_{1 \le i \le k} \bar{y}_i}{\sqrt{MS_E / n}}, \qquad \mathbb{P}(Q \le q) = \mathbb{E}_S\left[k \int_{-\infty}^{\infty} \phi(z)\left(\Phi(z) - \Phi(z - q S)\right)^{k-1} dz\right], \tag{13.2}
 # $$
 #
-# where $\phi$ and $\Phi$ are the standard normal density and CDF, and $S = \sqrt{\chi_\nu^2 / \nu}$ is independent of the means. Note the normalization carefully: $Q$ divides by $\sqrt{MS_E / n}$ rather than the two-sample difference error $\sqrt{2 MS_E / n}$, so for $k = 2$ groups $q_{1-\alpha; 2, \nu} = \sqrt{2} t_{1-\alpha/2, \nu}$. For general group sizes $n_i$, the **Tukey-Kramer** simultaneous $(1-\alpha)$ intervals are:
+# where $\phi$ and $\Phi$ are the standard normal density and CDF, and $S = \sqrt{\chi_\nu^2 / \nu}$ is independent of the means.
+#
+# **Plain-English Probability Reading of Equation (13.2):** Conditional on a fixed realization of the noise scale $S$, standardize the $k$ independent group means into $Z_1, \dots, Z_k \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 1)$. For the range $\max_i Z_i - \min_i Z_i$ not to exceed $q S$:
+# 1. Pick which of the $k$ sample means happens to be the largest ( $k$ mutually exclusive, equally likely choices, explaining the prefactor $k$ ).
+# 2. Integrate over every possible height $z \in (-\infty, \infty)$ of that winning maximum mean, weighted by its Gaussian density $\phi(z)$.
+# 3. Require all remaining $k - 1$ independent standardized means to land inside the window $[z - q S, z]$ —below the maximum $z$, yet no farther than $q S$ below it—which happens with probability $[\Phi(z) - \Phi(z - q S)]^{k-1}$.
+#
+# Averaging that inner integral over the chi distribution of $S = \sqrt{\chi_\nu^2 / \nu}$ produces the exact studentized-range CDF. Note the normalization carefully: $Q$ divides by $\sqrt{MS_E / n}$ rather than the two-sample difference error $\sqrt{2 MS_E / n}$, so for $k = 2$ groups $q_{1-\alpha; 2, \nu} = \sqrt{2} t_{1-\alpha/2, \nu}$. For general group sizes $n_i$, the **Tukey-Kramer** simultaneous $(1-\alpha)$ intervals are:
 #
 # $$
 # \bar{y}_i - \bar{y}_j \pm \frac{q_{1-\alpha; k, \nu}}{\sqrt{2}} \sqrt{MS_E\left(\frac{1}{n_i} + \frac{1}{n_j}\right)} = \bar{y}_i - \bar{y}_j \pm q_{1-\alpha; k, \nu}\sqrt{\frac{MS_E}{2}\left(\frac{1}{n_i} + \frac{1}{n_j}\right)}, \tag{13.3}
@@ -103,7 +123,7 @@
 #
 # 1. **Half-width ladder at 95 percent confidence:** The single-mean standard error is $\sqrt{333.70 / 5} = 8.1695\text{ \AA min}^{-1}$ and the pairwise-difference standard error is $\operatorname{SE}_{\text{pair}} = \sqrt{2 \times 333.70 / 5} = 11.5534\text{ \AA min}^{-1}$. Multiplying $\operatorname{SE}_{\text{pair}}$ by each procedure's standardized multiplier gives:
 #    - Unprotected Fisher LSD ( $t_{0.975, 16} = 2.1199$ ): $\pm 24.49\text{ \AA min}^{-1}$
-#    - Dunnett vs. $160\text{ W}$ control ( $d_{0.95; 3, 16} \approx 2.592$ ): $\pm 29.95\text{ \AA min}^{-1}$
+#    - Dunnett vs. $160\text{ W}$ control ( $d_{0.95; 3, 16} \approx 2.59$ ): $\pm 29.9\text{ \AA min}^{-1}$ ( $2.5875 \times 11.5534 = 29.89\text{ \AA min}^{-1}$ )
 #    - Tukey HSD ( $q_{0.95; 4, 16} / \sqrt{2} = 4.0461 / \sqrt{2} = 2.8610$ ): $\pm 33.05\text{ \AA min}^{-1}$
 #    - Bonferroni ( $m = 6$, $t_{1 - 0.025/6, 16} = 3.0083$ ): $\pm 34.76\text{ \AA min}^{-1}$
 #    - Scheffé ( $\sqrt{3 F_{0.95; 3, 16}} = \sqrt{3 \times 3.2389} = 3.1171$ ): $\pm 36.01\text{ \AA min}^{-1}$
@@ -144,7 +164,7 @@ table(
 # ## 3. Inside the Algorithm: From-Scratch Derivation and Numerical Watch-Outs
 #
 # To remove all mystery from special quantile tables, we implement three core algorithms in pure NumPy:
-# 1. **Gauss-Legendre quadrature for the Studentized Range CDF** in Equation (13.2), inverted by bisection to obtain $q_{0.95; 4, 16}$.
+# 1. **Gauss-Legendre quadrature for the Studentized Range CDF** in Equation (13.2), inverted by bisection to obtain $q_{0.95; 4, 16}$. Mapping $80$ Gauss-Legendre nodes from $[-1, +1]$ onto $z \in [-7.5, +7.5]$ captures $> 1 - 10^{-13}$ of the standard normal density $\phi(z)$, while mapping $s = \sqrt{\chi_\nu^2 / \nu} \in [0.15, 2.6]$ covers virtually the entire support of the chi scale density for $\nu \ge 4$, yielding five-digit accuracy without adaptive infinite-interval integration.
 # 2. **Cholesky multivariate-t simulation for Dunnett's critical multiplier** in Equation (13.4).
 # 3. **Holm's step-down sequential p-value adjustment**, verified against `anova.holm`.
 
@@ -269,35 +289,36 @@ assert fwer_lsd[-1] > 55.0
 assert 2.5 <= fwer_tukey[-1] <= 7.5
 
 fig, axes = figure(1, 2)
+leg_kw = {"frameon": True, "facecolor": "white", "framealpha": 0.92, "edgecolor": "#cccccc"}
 
 y_idx = np.arange(len(pair_labels))
 diffs_arr = np.array(diffs)
 tuk_hw = diffs_arr - np.array(tukey_lo)
 sch_hw = diffs_arr - np.array(scheffe_lo)
 
-axes[0].axvspan(0.0, 25.0, color=COLORS["peach"], alpha=0.80, label="Sub-spec gain (< 25 A/min)")
+axes[0].axvspan(0.0, 25.0, color=COLORS["peach"], alpha=0.80, label=r"Sub-spec gain ($< 25$ $\mathrm{\AA}$/min)")
 axes[0].axvline(0.0, color=COLORS["ink"], lw=0.9)
 axes[0].axvline(25.0, color=COLORS["carmine"], ls="--", lw=1.2)
 axes[0].errorbar(diffs_arr, y_idx + 0.12, xerr=tuk_hw, fmt="o", color=COLORS["cobalt"], capsize=3.2, label="Tukey 95% HSD")
-axes[0].errorbar(diffs_arr, y_idx - 0.12, xerr=sch_hw, fmt="s", color=COLORS["plum"], capsize=3.2, label="Scheffe 95% bound")
+axes[0].errorbar(diffs_arr, y_idx - 0.12, xerr=sch_hw, fmt="s", color=COLORS["plum"], capsize=3.2, label="Scheffé 95% bound")
 axes[0].set_yticks(y_idx)
 axes[0].set_yticklabels(pair_labels)
-axes[0].set_xlabel("Etch-rate increase Delta y (A/min)")
+axes[0].set_xlabel(r"Etch-rate increase $\Delta y$ ($\mathrm{\AA}$ min$^{-1}$)")
 axes[0].set_xlim(-10.0, 208.0)
 axes[0].set_ylim(-1.95, 5.55)
-axes[0].legend(loc="lower right", ncol=1)
+axes[0].legend(loc="lower right", ncol=1, **leg_kw)
 panel_label(axes[0], "(a)", "Statistical vs practical significance")
 
 axes[1].plot(k_grid, fwer_lsd, "s-", color=COLORS["crimson"], lw=1.8, label="Unprotected Fisher LSD")
 axes[1].plot(k_grid, fwer_tukey, "o-", color=COLORS["cobalt"], lw=1.8, label="Tukey HSD (exact)")
 axes[1].plot(k_grid, fwer_bonf, "^--", color=COLORS["cerulean"], lw=1.6, label="Bonferroni")
-axes[1].plot(k_grid, fwer_scheffe, "d:", color=COLORS["plum"], lw=1.6, label="Scheffe (pairwise)")
+axes[1].plot(k_grid, fwer_scheffe, "d:", color=COLORS["plum"], lw=1.6, label="Scheffé (pairwise)")
 axes[1].axhline(5.0, color=COLORS["muted"], ls="--", lw=1.0, label="Nominal FWER = 5.0%")
-axes[1].set_xlabel("Number of treatment groups k (-)")
+axes[1].set_xlabel(r"Number of treatment groups $k$ (-)")
 axes[1].set_ylabel("Empirical null FWER (%)")
 axes[1].set_xticks(k_grid)
 axes[1].set_ylim(0.0, 72.0)
-axes[1].legend(loc="upper left")
+axes[1].legend(loc="upper left", **leg_kw)
 panel_label(axes[1], "(b)", "Pairwise FWER scaling with k")
 
 show_figure(fig, "ch13_multiplicity_intervals_and_fwer")
@@ -305,7 +326,10 @@ show_figure(fig, "ch13_multiplicity_intervals_and_fwer")
 # %% [markdown]
 # ### Workflow B: Orthogonal Polynomial Trend Contrasts and Critical Multiplier Scaling
 #
-# Because RF power levels $P = (160, 180, 200, 220)\text{ W}$ are spaced uniformly at $\Delta P = 20\text{ W}$, the orthogonal polynomial contrasts $\mathbf{c}_{\text{lin}} = [-3, -1, +1, +3]$, $\mathbf{c}_{\text{quad}} = [+1, -1, -1, +1]$, and $\mathbf{c}_{\text{cub}} = [-1, +3, -3, +1]$ decompose $SS_{\text{treatment}}$ into linear, quadratic, and cubic plasma-power physics on $1$ degree of freedom each.
+# Because RF power levels $P = (160, 180, 200, 220)\text{ W}$ are spaced uniformly at $\Delta P = 20\text{ W}$, coding $u_i = (P_i - 190) / 10$ maps the four powers onto $u = [-3, -1, +1, +3]^{\top}$. Notice how the orthogonal polynomial basis and regression divisors in Cell 11 arise directly from the moments of $u$:
+# - **Linear polynomial:** For $p_1(u) = u$, $\sum_{i=1}^4 u_i = 0$ and $\sum_{i=1}^4 u_i^2 = 9 + 1 + 1 + 9 = 20$, so $\mathbf{c}_{\text{lin}} = [-3, -1, +1, +3]^{\top}$, the mean squared coordinate is $\overline{u^2} = 20 / 4 = 5.0$, and the orthogonal linear slope is $\hat{b} _1 = (\mathbf{c} _{\text{lin}}^{\top}\bar{\mathbf{y}}) / 20$.
+# - **Centered quadratic polynomial:** For $p_2(u) = u^2 - \overline{u^2} = u^2 - 5$, evaluating $u^2 - 5$ at $u = [\pm 3, \pm 1]$ gives $[+4, -4, -4, +4]^{\top} = 4\mathbf{c}_{\text{quad}}$, where $\mathbf{c}_{\text{quad}} = [+1, -1, -1, +1]^{\top}$ is reduced to coprime integers. Its orthogonal projection slope onto $p_2(u) = u^2 - 5$ is therefore $\hat{b} _2 = (4\mathbf{c} _{\text{quad}}^{\top}\bar{\mathbf{y}}) / \sum_{i=1}^4 (\pm 4)^2 = 4(\mathbf{c} _{\text{quad}}^{\top}\bar{\mathbf{y}}) / 64 = (\mathbf{c} _{\text{quad}}^{\top}\bar{\mathbf{y}}) / 16$.
+# - **Cubic lack-of-fit polynomial:** The contrast $\mathbf{c}_{\text{cub}} = [-1, +3, -3, +1]^{\top}$ captures the remaining 1-df lack of fit to a parabola, completing the exact partition $SS_{\text{treatment}} = SS_{\text{lin}} + SS_{\text{quad}} + SS_{\text{cub}}$.
 
 # %%
 ortho_contrasts = [
@@ -362,24 +386,24 @@ fig, axes = figure(1, 2)
 for idx_p, (pw, grp) in enumerate(zip(P_levels, pe["groups"])):
     axes[0].scatter(np.full(len(grp), pw) + np.linspace(-1.4, 1.4, len(grp)), grp, s=26, color=COLORS["cerulean"], alpha=0.85, label="Wafer observations" if idx_p == 0 else None)
 axes[0].plot(P_dense, y_fit_lin, ls="--", lw=1.5, color=COLORS["cobalt"], label="Linear contrast (95.5% SS)")
-axes[0].plot(P_dense, y_fit_quad, ls="-", lw=1.9, color=COLORS["crimson"], label="Linear + quadratic (99.9% SS)")
+axes[0].plot(P_dense, y_fit_quad, ls="-", lw=1.9, color=COLORS["crimson"], label="Linear + quadratic (99.3% SS)")
 axes[0].scatter(P_levels, y_bar_pe, s=48, facecolor="white", edgecolor=COLORS["ink"], lw=1.5, zorder=4, label="Power-level means")
-axes[0].set_xlabel("RF cathode power P (W)")
-axes[0].set_ylabel("Silicon-nitride etch rate (A/min)")
+axes[0].set_xlabel(r"RF cathode power $P$ (W)")
+axes[0].set_ylabel(r"Silicon-nitride etch rate ($\mathrm{\AA}$ min$^{-1}$)")
 axes[0].set_xticks(P_levels)
-axes[0].legend(loc="upper left")
+axes[0].legend(loc="upper left", **leg_kw)
 panel_label(axes[0], "(a)", "Orthogonal polynomial etch trends")
 
 axes[1].plot(k_seq, mult_plan, "o-", color=COLORS["ink"], lw=1.5, label="Planned contrast (1 test)")
-axes[1].plot(k_seq, mult_dunn, "s-", color=COLORS["cerulean"], lw=1.7, label="Dunnett (k - 1 vs control)")
+axes[1].plot(k_seq, mult_dunn, "s-", color=COLORS["cerulean"], lw=1.7, label=r"Dunnett ($k - 1$ vs control)")
 axes[1].plot(k_seq, mult_tuk, "^-", color=COLORS["cobalt"], lw=1.8, label="Tukey HSD (all pairs)")
 axes[1].plot(k_seq, mult_bonf, "v--", color=COLORS["coral"], lw=1.6, label="Bonferroni (all pairs)")
-axes[1].plot(k_seq, mult_sch, "d:", color=COLORS["plum"], lw=1.7, label="Scheffe (all contrasts)")
-axes[1].set_xlabel("Number of treatment groups k (n = 5/group)")
-axes[1].set_ylabel("95% critical multiplier (x SE_pair)")
+axes[1].plot(k_seq, mult_sch, "d:", color=COLORS["plum"], lw=1.7, label="Scheffé (all contrasts)")
+axes[1].set_xlabel(r"Number of treatment groups $k$ ($n = 5$/group)")
+axes[1].set_ylabel(r"95% critical multiplier ($\times\,\mathrm{SE}_{\mathrm{pair}}$)")
 axes[1].set_xticks(k_seq)
-axes[1].set_ylim(1.9, 4.7)
-axes[1].legend(loc="upper left")
+axes[1].set_ylim(1.9, 4.9)
+axes[1].legend(loc="upper left", **leg_kw)
 panel_label(axes[1], "(b)", "Multiplicity penalty ladder")
 
 show_figure(fig, "ch13_plasma_contrasts_and_trends")
@@ -388,8 +412,8 @@ show_figure(fig, "ch13_plasma_contrasts_and_trends")
 # ### How to Read Figures 1 and 2
 #
 # - **Figure 1(a)** compares Tukey HSD (cobalt circles) and Scheffé (plum squares) $95\%$ simultaneous confidence intervals for all six positive RF power steps against the peach practical-significance threshold ( $\Delta_{\text{prac}} = 25\text{ \AA min}^{-1}$ ). Although `180 - 160 W` ( $\Delta = 36.2\text{ \AA min}^{-1}$ ) and `200 - 180 W` ( $\Delta = 38.0\text{ \AA min}^{-1}$ ) exclude zero—proving a *statistically* real etch-rate rise—their lower confidence bounds dip to $+3.1$ and $+4.9\text{ \AA min}^{-1}$, deep inside the peach sub-specification zone. Only steps of $\ge 40\text{ W}$ (or stepping from $200$ to $220\text{ W}$, lower bound $+48.5\text{ \AA min}^{-1}$ ) guarantee $\Delta > 25\text{ \AA min}^{-1}$ with $95\%$ simultaneous confidence.
-# - **Figure 1(b)** plots empirical null FWER from $700$ Monte Carlo realizations per $k$. Unprotected Fisher LSD crosses $28\%$ at $k = 4$ and exceeds $60\%$ at $k = 10$; Tukey HSD holds $5\%$ across every $k$, whereas Bonferroni and Scheffé sacrifice power by sitting strictly below $5\%$.
-# - **Figure 2(a)** overlays individual wafer measurements ( $\text{\AA min}^{-1}$ vs. $\text{W}$ ) with the 1-df linear contrast fit ( $95.49\%$ of $SS_{\text{treatment}}$ ) and the 2-df linear-plus-quadratic fit ( $99.91\%$ of $SS_{\text{treatment}}$ ). The statistically significant quadratic contrast ( $t = 3.336, p = 0.0042$ ) captures the physical onset of higher radical dissociation efficiency between $200$ and $220\text{ W}$, while the cubic remainder ( $p = 0.675$ ) is indistinguishable from wafer noise.
+# - **Figure 1(b)** plots empirical null FWER from $700$ Monte Carlo realizations per $k$. Unprotected Fisher LSD already inflates FWER to $16.7\%$ at $k = 4$ (theoretical studentized-range tail $16.6\%$ ), reaches $34.7\%$ at $k = 6$, and reaches $60.1\%$ at $k = 10$; Tukey HSD holds $5\%$ across every $k$, whereas Bonferroni and Scheffé sacrifice power by sitting strictly below $5\%$.
+# - **Figure 2(a)** overlays individual wafer measurements ( $\text{\AA min}^{-1}$ vs. $\text{W}$ ) with the 1-df linear contrast fit ( $95.49\%$ of $SS_{\text{treatment}}$ ) and the 2-df linear-plus-quadratic fit ( $95.49\% + 3.85\% = 99.35\%$ of $SS_{\text{treatment}}$, rounded to `99.3% SS` in the legend). The statistically significant quadratic contrast ( $t = 2.779, p = 0.0134$ ) captures the physical acceleration in radical dissociation efficiency between $200$ and $220\text{ W}$, while the negligible cubic remainder ( $0.65\%$ of $SS_{\text{treatment}}$, $t = 1.144, p = 0.2694$ ) is indistinguishable from wafer-to-wafer noise.
 # - **Figure 2(b)** charts the standardized half-width multiplier $C_{0.05}(k)$ across $k = 2 \dots 10$: pre-planned contrasts pay zero multiplicity penalty, Dunnett grows slowly with $\ln(k-1)$, Tukey beats Bonferroni at every $k \ge 3$, and Scheffé scales as $\sqrt{k-1}$ —making Scheffé overly wide for pairwise checks yet unbeaten when exploring complex multi-group averages.
 
 # %% [markdown]
@@ -416,13 +440,15 @@ show_figure(fig, "ch13_plasma_contrasts_and_trends")
 #
 # Every comparison $D_i = \bar{y} _i - \bar{y} _1$ ( $i = 2, \dots, k$ ) subtracts the *same* random sample mean $\bar{y}_1$ of the control group. If random noise happens to pull $\bar{y}_1$ downward by $-10\text{ \AA min}^{-1}$, all $k - 1$ differences $D_2, \dots, D_k$ shift upward simultaneously by $+10\text{ \AA min}^{-1}$. With equal group sizes $n$, $\operatorname{Cov}(D_i, D_j) = \operatorname{Var}(\bar{y} _1) = \sigma^2 / n$ while $\operatorname{Var}(D_i) = 2\sigma^2 / n$, yielding $\rho_{ij} = (\sigma^2/n) / (2\sigma^2/n) = 1/2$.
 # </details>
-#
+
+# %% [markdown]
 # <details>
 # <summary><strong>Self-Check Question 2: When does Holm's step-down procedure reject strictly more hypotheses than Bonferroni?</strong></summary>
 #
 # Both procedures apply the exact same threshold $\alpha / m$ to the *smallest* raw $p$ value $p_{(1)}$, so they have identical FWER under the complete null. However, once $H_{(1)}$ is rejected as genuinely non-null, at most $m - 1$ true nulls can remain; Holm therefore tests $p_{(2)}$ against $\alpha / (m - 1)$, $p_{(3)}$ against $\alpha / (m - 2)$, and ultimately $p_{(m)}$ against $\alpha / 1 = \alpha$, whereas Bonferroni keeps testing every rank against the conservative $\alpha / m$.
 # </details>
-#
+
+# %% [markdown]
 # <details>
 # <summary><strong>Self-Check Question 3: Suppose an omnibus ANOVA F test is significant at alpha = 0.05, yet Tukey's HSD finds zero significant pairwise differences. Is that a software bug?</strong></summary>
 #
@@ -433,7 +459,7 @@ show_figure(fig, "ch13_plasma_contrasts_and_trends")
 # ## 6. Exercises and References
 #
 # 1. **[Verify]** Evaluate *Fisher's Protected LSD* (run unadjusted pairwise $t$ tests at $\alpha = 0.05$ *only* when the omnibus one-way $F$ test has $p < 0.05$ ) across $600$ Monte Carlo simulations for $k = 6$ recipes ( $n = 5$ wafers/recipe) under two scenarios: (a) the *complete null* $\boldsymbol{\mu} = (0, 0, 0, 0, 0, 0)$, and (b) a *partial null* $\boldsymbol{\mu} = (0, 0, 0, 0, 0, 4.5)$ where Recipe 6 has a strong real shift while Recipes $1 \dots 5$ are completely identical (counting a false discovery whenever *any* pair among the five identical Recipes $1 \dots 5$ is declared different). Verify that Protected LSD holds FWER $\le 7.5\%$ under (a), but suffers $> 25\%$ false-discovery FWER among the five identical recipes under (b), whereas Tukey HSD holds partial-null FWER $\le 6.5\%$.
-# 2. **[Diagnose]** Construct a synthetic 5-recipe etching study ( $n = 5$ wafers/recipe, seed `R(1)`) with true means $\boldsymbol{\mu} = (500, 500, 518, 535, 560)\text{ \AA min}^{-1}$ and $\sigma = 11\text{ \AA min}^{-1}$. Apply `anova.bonferroni`, `anova.holm`, and `anova.tukey_hsd` across all $\binom{5}{2} = 10$ pairs, verify that every Holm adjusted $p$ value satisfies $\tilde{p} _{\text{Holm}} \le \min(1, 10 p_{\text{raw}})$ with strict inequality on at least $8$ of $10$ pairs, and identify the treatment pairs rejected by Holm and Tukey that single-step Bonferroni misses.
+# 2. **[Diagnose]** Construct a synthetic 5-recipe etching study ( $n = 5$ wafers/recipe, seed `R(1)`) with true means $\boldsymbol{\mu} = (500, 500, 518, 535, 560)\text{ \AA min}^{-1}$ and $\sigma = 11\text{ \AA min}^{-1}$. Apply `anova.bonferroni`, `anova.holm`, and `anova.tukey_hsd` across all $\binom{5}{2} = 10$ pairs, verify that every Holm adjusted $p$ value satisfies $\tilde{p} _{\text{Holm}} \le \min(1, 10 p_{\text{raw}})$ with strict inequality on at least $8$ of $10$ pairs, and identify the treatment pair rejected by Holm that single-step Bonferroni misses.
 # 3. **[Extend]** When comparing $k - 1$ treatments ( $n_t$ wafers each) against a baseline control ( $n_0$ wafers) under a fixed total wafer budget $N = n_0 + (k - 1)n_t$, Finney's square-root allocation rule recommends oversampling the shared control via $n_0 / n_t \approx \sqrt{k - 1}$. For $k = 5$ ( $4$ treatments + $1$ control) and total budget $N = 30$ wafers, use `anova.dunnett` (or Cholesky multivariate $t$ simulation with exact unequal-size correlation Equation (13.4)) across control allocations $n_0 \in \{2, 6, 10, 14, 18\}$ (with balanced $n_t = (30 - n_0)/4$ ) at fixed $MS_E = 333.70$ to verify that $n_0 = 10$ ( $n_t = 5$, so $n_0 / n_t = 2 = \sqrt{4}$ ) achieves the *narrowest* Dunnett $95\%$ half-width $d_{0.95}\sqrt{MS_E(n_0^{-1} + n_t^{-1})}$, beating equal allocation ( $n_0 = n_t = 6$ ) by $> 3\%$.
 #
 # Full worked solutions with verification plots are available in [Worked Solutions](../solutions/13_solutions.ipynb).

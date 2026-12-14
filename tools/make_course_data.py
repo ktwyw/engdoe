@@ -125,10 +125,11 @@ pts = pts[rng.choice(len(pts), 12, replace=False)]
 rows = []
 for i, x in enumerate(pts, 1):
     mu = 40.0 * x[0] + 15.0 * x[1] + 55.0 * x[2] + 30.0 * x[0] * x[1] - 20.0 * x[1] * x[2]
-    xr = x.copy()
+    xr = [round(float(v), 3) for v in x]
+    xr[-1] = round(1.0 - sum(xr[:-1]), 3)
     if i == 7:
-        xr[1] -= 0.02  # weighing slip: recorded proportions sum to 0.98
-    rows.append([i] + [round(float(v), 3) for v in xr] + [round(mu + rng.normal(0.0, 1.0), 2)])
+        xr[1] = round(xr[1] - 0.02, 3)  # weighing slip: recorded proportions sum to 0.980
+    rows.append([i] + xr + [round(mu + rng.normal(0.0, 1.0), 2)])
 write(
     "coating_mixture.csv",
     [

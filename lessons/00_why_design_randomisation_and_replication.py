@@ -112,17 +112,62 @@ from engdoe import factorial as fa, models
 # \mathbb{E}_{\varepsilon}[\hat{\Delta}_{\text{seq}}] = (\tau_B - \tau_A) + \frac{1}{n}\sum_{s=n+1}^{2n} g(t_s) - \frac{1}{n}\sum_{s=1}^{n} g(t_s), \qquad \mathbb{E}_{\pi,\varepsilon}[\hat{\Delta}_{\text{rand}}] = \tau_B - \tau_A \tag{0.3}
 # $$
 #
-# Randomisation acts as physical insurance against nuisance trends that were not anticipated
-# or measured: it guarantees exact unbiasedness regardless of whether $g(t)$ is linear,
-# periodic, or step-like, converting the deterministic drift into additional symmetric scatter
-# around zero.
+# To see equation (0.3) work without abstract summation indices, trace a concrete four-slot
+# reactor warmup where the unobserved background drift rises linearly across chronological
+# slots $s \in \{1, 2, 3, 4\}$ as $\mathbf{g} = [0, 1, 2, 3]\text{ \%}$, while Catalysts A and B
+# are truly identical ( $\tau_B - \tau_A = 0$ ) and random assay noise is absent
+# ( $\varepsilon_s = 0$ ):
+#
+# - **Sequential convenience order (`A, A, B, B`):** Catalyst A always occupies the cool early
+#   slots $\{1, 2\}$ with mean $\bar{y} _A = (0 + 1)/2 = 0.5\text{ \%}$, whereas Catalyst B
+#   always occupies the warm late slots $\{3, 4\}$ with mean $\bar{y} _B = (2 + 3)/2 = 2.5\text{ \%}$.
+#   The apparent catalyst effect locks in a permanent deterministic bias of
+#   $\hat{\Delta} _{\text{seq}} = 2.5 - 0.5 = +2.0\text{ \%}$.
+# - **Complete randomisation:** Drawing the run sequence uniformly across all $\binom{4}{2} = 6$
+#   balanced schedules assigns equal probability $1/6$ to every arrangement of two A runs and two B runs:
+#
+# | Randomised Run Order | Slots Assigned to A | Slots Assigned to B | $\bar{y} _A$ (%) | $\bar{y} _B$ (%) | Apparent Difference $\hat{\Delta} = \bar{y} _B - \bar{y} _A$ (%) |
+# | :---: | :---: | :---: | :---: | :---: | :---: |
+# | `A, A, B, B` | $1, 2$ | $3, 4$ | $0.5$ | $2.5$ | $+2.0$ |
+# | `A, B, A, B` | $1, 3$ | $2, 4$ | $1.0$ | $2.0$ | $+1.0$ |
+# | `A, B, B, A` | $1, 4$ | $2, 3$ | $1.5$ | $1.5$ | $0.0$ |
+# | `B, A, A, B` | $2, 3$ | $1, 4$ | $1.5$ | $1.5$ | $0.0$ |
+# | `B, A, B, A` | $2, 4$ | $1, 3$ | $2.0$ | $1.0$ | $-1.0$ |
+# | `B, B, A, A` | $3, 4$ | $1, 2$ | $2.5$ | $0.5$ | $-2.0$ |
+#
+# Averaging across all six equiprobable schedules cancels the drift identically:
+# $\mathbb{E} _{\pi}[\hat{\Delta} _{\text{rand}}] = (+2.0 + 1.0 + 0.0 + 0.0 - 1.0 - 2.0) / 6 = 0.0\text{ \%}$.
+# Randomisation acts as physical insurance against nuisance trends that were neither anticipated
+# nor measured: it guarantees exact unbiasedness regardless of whether $g(t)$ is linear,
+# periodic, or step-like, converting deterministic drift bias into symmetric, quantifiable
+# sampling scatter around zero.
 #
 # ### Factorial Contrast Variance versus One-Factor-at-a-Time Efficiency
 #
-# Let $\mathbf{M} \in \{-1, +1\}^{N \times p}$ denote the orthogonal model matrix of an $N$
-# run $2^k$ design ( where $N = 2^k$ for a single replicate, or $N = r 2^k$ for $r$
-# replicates ). Every non-intercept column $\mathbf{m}_j$ contains $N/2$ entries equal to $+1$
-# and $N/2$ entries equal to $-1$, and satisfies $\mathbf{M}^{\mathsf{T}}\mathbf{M} = N\mathbf{I}_p$.
+# Why do two-level factorial designs decouple multiple process variables without losing precision?
+# Before stating the general matrix identity, write out the expanded $4 \times 4$ model matrix
+# $\mathbf{M} = [\mathbf{1}, \mathbf{x} _A, \mathbf{x} _C, \mathbf{x} _A \mathbf{x} _C]$ for a
+# four-run $2^2$ experiment in standard corner order
+# $(x_A, x_C) \in \{(-1,-1), (+1,-1), (-1,+1), (+1,+1)\}$:
+#
+# $$
+# \mathbf{M} = \begin{bmatrix} +1 & -1 & -1 & +1 \\ +1 & +1 & -1 & -1 \\ +1 & -1 & +1 & -1 \\ +1 & +1 & +1 & +1 \end{bmatrix}, \qquad \mathbf{M}^{\mathsf{T}}\mathbf{M} = \begin{bmatrix} 4 & 0 & 0 & 0 \\ 0 & 4 & 0 & 0 \\ 0 & 0 & 4 & 0 \\ 0 & 0 & 0 & 4 \end{bmatrix} = 4\mathbf{I}_4
+# $$
+#
+# Inspect any pair of distinct columns in $\mathbf{M}$ by eye — for instance, temperature
+# $\mathbf{x} _A = [-1, +1, -1, +1]^{\mathsf{T}}$ against catalyst
+# $\mathbf{x} _C = [-1, -1, +1, +1]^{\mathsf{T}}$, or $\mathbf{x} _A$ against the interaction
+# product $\mathbf{x} _A \mathbf{x} _C = [+1, -1, -1, +1]^{\mathsf{T}}$. Every pair has
+# **two rows with matching signs** (contributing $(+1) + (+1) = +2$ to their inner product) and
+# **two rows with opposite signs** (contributing $(-1) + (-1) = -2$ ), so every off-diagonal dot
+# product cancels to $0$. Physically, this balance means that when we compare the two high $A$
+# runs against the two low $A$ runs, Catalyst $C$ appears once at $-1$ and once at $+1$ inside
+# *both* averages, so $C$'s main effect cancels out of $A$'s contrast automatically.
+#
+# More generally, let $\mathbf{M} \in \{-1, +1\}^{N \times p}$ denote the orthogonal model matrix
+# of an $N$ run $2^k$ design ( where $N = 2^k$ for a single replicate, or $N = r 2^k$ for $r$
+# replicates ). Every non-intercept column $\mathbf{m} _j$ contains $N/2$ entries equal to $+1$
+# and $N/2$ entries equal to $-1$, and satisfies $\mathbf{M}^{\mathsf{T}}\mathbf{M} = N\mathbf{I} _p$.
 # Assuming drift has been neutralised, the full factorial effect estimator is the difference
 # between the high-level average and low-level average across all $N$ runs:
 #
@@ -142,9 +187,27 @@ from engdoe import factorial as fa, models
 # \operatorname{Var}(\hat{\tau}_{j,\text{OFAT}}) = \frac{\sigma^2}{N/(2k)} + \frac{\sigma^2}{N/(2k)} = \frac{4k\sigma^2}{N} = k \operatorname{Var}(\hat{\tau}_j) \tag{0.5}
 # $$
 #
-# Because every corner of the $2^k$ hypercube simultaneously serves as a $+1$ or $-1$
-# observation for every factor, the factorial design achieves **hidden replication** of factor
-# $k$ on every main effect while additionally estimating interactions at zero extra run cost.
+# What if a frugal OFAT experimenter avoids repeating the low setting for every factor and
+# instead runs a **shared-baseline OFAT** campaign — comparing one common baseline corner
+# $\mathbf{x} _0 = (-1, -1, \dots, -1)$ against $k$ single-factor perturbation groups where only
+# factor $j$ is stepped to $+1$? Splitting the fixed $N$ run budget equally across these
+# $(k + 1)$ experimental groups allocates $n_g = N / (k + 1)$ independent runs to the baseline
+# mean $\bar{y} _0$ and $n_g = N / (k + 1)$ runs to each perturbed group mean $\bar{y} _j$.
+# Because $\bar{y} _j$ and $\bar{y} _0$ come from disjoint batches, each carries variance
+# $\sigma^2 / [N / (k + 1)] = (k + 1)\sigma^2 / N$, giving the three-line derivation of the
+# shared-baseline variance law:
+#
+# $$
+# \hat{\tau}_{j,\text{shared}} = \bar{y}_j - \bar{y}_0 \implies \operatorname{Var}(\hat{\tau}_{j,\text{shared}}) = \operatorname{Var}(\bar{y}_j) + \operatorname{Var}(\bar{y}_0) = \frac{2(k + 1)\sigma^2}{N} = \frac{k + 1}{2}\operatorname{Var}(\hat{\tau}_j) \tag{0.5b}
+# $$
+#
+# Rescaling by $N / \sigma^2$ yields $N\operatorname{Var}(\hat{\tau} _{j,\text{shared}}) / \sigma^2 = 2k + 2$
+# (the coral dashed line in Figure 2b), which improves upon disconnected balanced OFAT ( $4k$ )
+# by reusing the baseline runs yet still degrades linearly with $k$ (reaching $16$ versus $4$ at
+# $k = 7$ factors) and correlates every effect estimate through the shared random error in
+# $\bar{y} _0$. Because every corner of the $2^k$ hypercube simultaneously serves as a $+1$ or
+# $-1$ observation for every factor, the orthogonal factorial achieves **hidden replication** on
+# every main effect while additionally estimating interactions at zero extra run cost.
 #
 # ### Pure Error Degrees of Freedom from Genuine Replication
 #
@@ -327,6 +390,38 @@ Y_bhh_rep = np.column_stack([bhh["y"] + R(k).normal(0.0, 3.0, 8) for k in range(
 re_bhh = fa.replicated_effects(bhh["X"], Y_bhh_rep)
 print(fa.effects_table(re_bhh, sort=True))
 
+# %% [markdown]
+# #### How to Read This Replicated Effects Table
+#
+# When reading `fa.effects_table(re_bhh, sort=True)` above for the first time, step through its
+# four columns systematically:
+#
+# - **`term` (`I` versus factor contrasts):** Row `I` is the **grand mean** yield across all
+#   $N = 16$ batches ( $65.08\text{ \%}$ here ), *not* a high-minus-low factor contrast; its
+#   standard error is $\sqrt{s_{\text{pe}}^2 / 16}$, so its massive $t$ ratio simply reflects
+#   that average yield is far from $0\text{ \%}$. The coded letters map to the three physical
+#   Box–Hunter–Hunter pilot-plant knobs: `A` $\to$ Temperature $T$ ( $160$ to $180~^\circ\text{C}$ ),
+#   `B` $\to$ Feed Concentration $C$ ( $20$ to $40\text{ wt\%}$ ), and `C` $\to$ Catalyst Grade
+#   $K$ (A to B), while multi-letter labels (`AC`, `AB`, `BC`, `ABC`) denote interactions.
+# - **`estimate`:** The full factorial effect $\hat{\tau} _S = \bar{y} _{S+} - \bar{y} _{S-}$ in
+#   percentage points of yield across the entire $[-1, +1]$ span. For example, `A = +22.72 %`
+#   means raising temperature from $160~^\circ\text{C}$ to $180~^\circ\text{C}$ increases mean
+#   yield by $22.72\text{ \%}$ when averaged over both concentrations and catalysts.
+# - **`t` and `p`:** Each non-intercept contrast is divided by the pooled pure-error standard
+#   error $\operatorname{SE}(\hat{\tau} _S) = 2\sqrt{s_{\text{pe}}^2 / 16}$ computed from
+#   equation (0.6) on $\nu_{\text{pe}} = 8(2 - 1) = 8$ genuine replicate degrees of freedom, and
+#   `p` reports the two-sided Student $t_8$ tail probability $P(\lvert T_8 \rvert \ge \lvert t_S \rvert)$
+#   under $H_0: \tau_S = 0$.
+# - **Interpreting borderline rows** (`C` at $p = 0.0568$ ): Temperature `A` ( $p < 10^{-4}$ )
+#   and the Temperature-by-Catalyst interaction `AC` ( $+11.18\text{ \%}$ here, $p < 10^{-4}$ )
+#   stand unmistakably above batch noise, and Concentration `B` ( $-5.10\text{ \%}$, $p = 0.0017$ )
+#   clears the $5\text{ \%}$ threshold easily. Notice that Catalyst main effect `C`
+#   ( $+2.45\text{ \%}$, $t = 2.224$ ) sits right on the edge of the $5\text{ \%}$ noise threshold
+#   ( $p = 0.0568$ ) in this noisy realisation because random $\sigma = 3.0\text{ \%}$ batch
+#   fluctuations nudged its marginal average upward from the noiseless $+1.50\text{ \%}$ value —
+#   yet an engineer would *never* drop Catalyst `C`, because its `AC` synergy ( $p < 10^{-4}$ )
+#   proves that catalyst choice strongly governs the temperature response.
+
 # %%
 fig, axes = figure(1, 2)
 
@@ -368,7 +463,7 @@ axes[0].legend(loc="lower right")
 panel_label(axes[0], "(a)", "Diurnal drift and run assignment")
 
 # Panel (b): Sampling distributions of apparent difference B - A over 2000 trials
-bins = np.linspace(-3.8, 4.8, 42)
+bins = np.linspace(-4.2, 5.0, 44)
 axes[1].hist(
     sim_diffs[:, 1],
     bins=bins,
@@ -392,8 +487,9 @@ axes[1].hist(
 axes[1].axvline(0.0, color=COLORS["ink"], ls="--", lw=1.2, label="True $\\Delta = 0$ %")
 axes[1].set_xlabel("Apparent difference $\\hat{\\Delta}_{B-A}$ (% yield)")
 axes[1].set_ylabel("Probability density (1 / %)")
-axes[1].set_xlim(-3.8, 4.8)
-axes[1].legend(loc="upper left")
+axes[1].set_xlim(-4.4, 5.2)
+axes[1].set_ylim(0.0, 0.88)
+axes[1].legend(loc="upper left", frameon=True, facecolor="white", framealpha=0.92, edgecolor=COLORS["muted"], fontsize=7.6)
 panel_label(axes[1], "(b)", "Estimator bias under drift (2000 shifts)")
 
 show_figure(fig, "ch00_drift_randomisation")
@@ -463,6 +559,24 @@ print(
     f"AC full effect = +{e4['effects'][idx_ac]:.2f} %)."
 )
 
+# %% [markdown]
+# #### How to Read the OFAT-versus-Factorial Comparison Table
+#
+# Notice two structural features in the printed comparison table above:
+#
+# 1. **Exact 1 : 1 : 2 column scaling on main effects:** Each `OFAT slope`
+#    $(y(+1) - y(-1)) / 2$ measures yield change per unit coded step $\Delta x_j = 1$, matching
+#    the `Factorial half-effect (coef)` $\hat{\beta} _j$ identically when evaluated through the
+#    symmetric centre $\mathbf{x} _0 = (0, 0, 0, 0)$, whereas the `Full factorial effect`
+#    $\hat{\tau} _j = 2\hat{\beta} _j$ reports the yield change across the full operating span
+#    $\Delta x_j = 2$ from $-1$ to $+1$.
+# 2. **Why `AC` is `nan` under OFAT:** An axial OFAT campaign moves one knob at a time through
+#    $(0, 0, 0, 0)$, visiting only points such as $(\pm 1, 0, 0, 0)$ and $(0, 0, \pm 1, 0)$
+#    where at least one of $x_A$ or $x_C$ is fixed at zero. Consequently, the interaction
+#    predictor $x_A x_C$ equals $0$ on every single OFAT run, providing zero mathematical
+#    information (`nan`) about whether temperature and catalyst reinforce or oppose each other at
+#    the off-axis diagonal corners $(+1, +1)$ versus $(+1, -1)$.
+
 # %%
 fig, axes = figure(1, 2)
 
@@ -480,9 +594,10 @@ for c_val, col, (ls, lbl) in zip((-1.0, 0.0, 1.0), cols_cat, styles_cat):
     y_slice = [clean_reactor(np.array([xa, 0.0, c_val, 0.0])) for xa in x_A_grid]
     axes[0].plot(T_nat_grid, y_slice, ls=ls, color=col, lw=1.8, label=lbl)
 
-for c_val, col in ((-1.0, COLORS["cobalt"]), (1.0, COLORS["crimson"])):
+for idx_c, (c_val, col) in enumerate(((-1.0, COLORS["cobalt"]), (1.0, COLORS["crimson"]))):
     means_corner = [y4[(X4[:, 0] == s) & (X4[:, 2] == c_val)].mean() for s in (-1, 1)]
-    axes[0].scatter([160.0, 200.0], means_corner, color=col, s=36, zorder=4)
+    lbl_corner = "$2^4$ corner means ($x_B = \\pm 1$)" if idx_c == 0 else None
+    axes[0].scatter([160.0, 200.0], means_corner, color=col, s=36, zorder=4, label=lbl_corner)
 axes[0].scatter(
     [160.0, 200.0],
     [clean_reactor(np.array([-1.0, 0.0, 0.0, 0.0])), clean_reactor(np.array([1.0, 0.0, 0.0, 0.0]))],
@@ -490,13 +605,14 @@ axes[0].scatter(
     marker="D",
     s=30,
     zorder=4,
+    label="OFAT baseline runs ($x_B = 0$)",
 )
 
 axes[0].set_xlabel("Reactor temperature $T$ ($^\\circ$C)")
 axes[0].set_ylabel("Batch yield (%)")
 axes[0].set_xlim(157.0, 203.0)
-axes[0].set_ylim(54.0, 81.5)
-axes[0].legend(loc="upper left", fontsize=7.6)
+axes[0].set_ylim(53.5, 86.5)
+axes[0].legend(loc="upper left", frameon=True, facecolor="white", framealpha=0.92, edgecolor=COLORS["muted"], fontsize=7.0)
 panel_label(axes[0], "(a)", "AC interaction missed by OFAT")
 
 # Panel (b): Variance-efficiency scaling with factor count k (equal N-run budget)
@@ -536,12 +652,17 @@ show_figure(fig, "ch00_ofat_interaction_efficiency")
 #   on the vertical dashed truth line $\Delta = 0\text{ \%}$.
 # - **Figure 2(a) — Exact response-surface slices and projected corner means:**
 #   The three lines plot exact slices of `models.reactor_yield` across
-#   $T \in [160, 200]~^\circ\text{C}$ ( $x_A \in [-1, +1]$ ) at $x_B = x_D = 0$, while
-#   circular markers show the $2^4$ corner averages, which sit $2.5\text{ \%}$ lower
-#   vertically because $-2.5 x_B^2 = -2.5$ at $x_B = \pm 1$ versus $0$ at $x_B = 0$,
-#   preserving identical slopes. The OFAT slice along $C = 0$ sees only the $+12.0\text{ \%}$
-#   average rise and misses the divergence between $+4.0\text{ \%}$ at $C = -1$ and
-#   $+20.0\text{ \%}$ at $C = +1$.
+#   $T \in [160, 200]~^\circ\text{C}$ ( $x_A \in [-1, +1]$ ) with reaction time and stirring held
+#   at their centre baseline $x_B = x_D = 0$ (grey diamonds mark the two axial OFAT temperature
+#   runs along $x_C = 0$ ). Why do the four circular $2^4$ corner-mean markers sit exactly
+#   $2.5\text{ \%}$ vertically below the cobalt and crimson conditional lines while sharing the
+#   exact same slopes? In `models.reactor_yield`, reaction time carries a pure quadratic
+#   curvature penalty $-2.5 x_B^2$: along the $x_B = 0$ slices that term vanishes ( $-2.5(0)^2 = 0$ ),
+#   whereas every corner of the $2^4$ hypercube operates at $x_B = \pm 1$, where
+#   $-2.5(\pm 1)^2 = -2.5\text{ \%}$ shifts all four corner averages downward equally without
+#   distorting any linear slope or interaction difference. Meanwhile, the OFAT slice along
+#   $C = 0$ sees only the $+12.0\text{ \%}$ average rise and misses the five-fold divergence
+#   between $+4.0\text{ \%}$ at $C = -1$ and $+20.0\text{ \%}$ at $C = +1$.
 # - **Figure 2(b) — Exact analytical variance law:**
 #   Plotting dimensionless variance $N\operatorname{Var}(\hat{\tau}_j)/\sigma^2$ from
 #   equations (0.4) and (0.5) demonstrates that an orthogonal $2^k$ design maintains constant
@@ -591,7 +712,8 @@ show_figure(fig, "ch00_ofat_interaction_efficiency")
 # readings into one batch response and execute independent extruder setups to measure pure
 # error.
 # </details>
-#
+
+# %% [markdown]
 # <details>
 # <summary><strong>Self-Check Question 2: An engineer has a strict budget of 16 runs to study 4 two-level factors. How many runs inform Factor A's main effect in a full factorial versus a balanced 16-run OFAT study?</strong></summary>
 #
@@ -602,7 +724,8 @@ show_figure(fig, "ch00_ofat_interaction_efficiency")
 # $\operatorname{Var}(\hat{\tau}_{A,\text{OFAT}}) = 4\sigma^2 / 4 = \sigma^2$ — four times
 # larger variance, with zero interaction estimates.
 # </details>
-#
+
+# %% [markdown]
 # <details>
 # <summary><strong>Self-Check Question 3: In a coded regression model y = 70 + 6 x_A - 2 x_C + 4 x_A x_C, what is the predicted yield change when moving from x_A = -1 to x_A = +1 at x_C = -1, and why does it differ from the main effect +12?</strong></summary>
 #

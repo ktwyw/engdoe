@@ -83,7 +83,9 @@ def _scheffe_term_name(e: tuple, letters: list[str]) -> str:
 
 
 def fit(X, y, order: str = "quadratic", letters=None, normalize: bool = False) -> dict:
-    """Fit a Scheffe canonical polynomial (no separate intercept column: sum_i x_i = 1)."""
+    """Fit a Scheffe canonical polynomial (no separate intercept column: sum_i x_i = 1).
+    When `normalize=False` (default), row sums must close to 1 within ~1e-9 for the constant vector 1 to lie
+    in col(M) and yield centered TSS/R^2; pass `normalize=True` to renormalize rounded or unclosed proportions."""
     X = np.asarray(X, float)
     if normalize:
         row_sums = X.sum(axis=1, keepdims=True)

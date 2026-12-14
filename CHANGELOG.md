@@ -2,6 +2,25 @@
 
 All notable changes to `engdoe` are documented in this file.
 
+## [1.1.0] - 2026-12-14
+
+### Added
+- **Self-Study Online Book Front Matter & Guided Derivations (`docs/intro.md`, `docs/notation.md`, `docs/THEORY.md`, `docs/VALIDATION.md`, `docs/references.md`)**:
+  - Expanded `docs/intro.md` into a full self-study onboarding guide with a plain-English DoE primer, worked natural-to-coded coordinate conversion table, 7-concept experimental glossary, Mermaid problem-selection flowchart, 4 structured self-study pathways, and Google Colab / local quick-start instructions.
+  - Added factor-of-2 convention callouts ($\tau_j = 2\beta_j$ and $B_{ij} = \frac{1}{2}\beta_{ij}$) and plain-language experimental meanings across `docs/notation.md`.
+  - Expanded `docs/THEORY.md` into a Parts I–V guided derivation companion showing physical motivation and intermediate algebraic bridges for every major theorem, and expanded `docs/references.md` to 87 verified primary sources.
+- **Self-Study Pedagogical Expansion Across All 40 Notebooks (`lessons/00_*.py`–`19_*.py` and `solution_lessons/00_solutions.py`–`19_solutions.py`)**:
+  - Added plain-English intuition boxes, written-out miniature sign/matrix tables before group/matrix abstractions, method-selection tables, and step-by-step *"Reading the Output Table"* guides below printed diagnostics across all 20 chapters.
+  - Upgraded all 20 worked-solution notebooks into ~1,500–2,100-word self-study tutorials with explicit problem restatements, numbered derivation steps, annotated code, output walkthroughs, and two-panel figure guides.
+- **Automated MyST HTML Math & Unit Hygiene Guards (`tools/check_notebooks.py`)**: Added regression checks forbidding raw `$...$` inside HTML `<summary>` elements and missing leading spaces inside `\text{ ...}` units.
+
+### Fixed
+- **MyST HTML Rendering & Prose-to-Output Numerical Synchronization**: Eliminated raw `$...$` in `<summary>` tags across Chapters 15–19, unified Title Case headers and clickable prerequisite links, reconciled every chapter and solution prose number with live executed outputs, aligned physical factor labels for `screening_2k7_3.csv` across Chapters 04 and 05, and refined legend boxes, label offsets, and MathText typography across chapter and solution figures.
+- **Core Library & Dataset Polish**:
+  - `coating_mixture.csv` (`tools/make_course_data.py`): Closed all 11 non-fault blends to `1.000` exactly (fixing 3-decimal rounding `0.999` on Blend 5 while preserving the documented `0.980` weighing slip on Blend 7).
+  - `robustdesign.py`: Stored slice-indexed coefficient sub-arrays (`b0`, `b_control`, `B_control`, `gamma_noise`, `Delta_cn`) in `response_model` for exact lookup in `transmitted_variance`.
+  - `rsm.py`, `fractional.py`, `anova.py`, `optimal.py`, `mixture.py`: Added singular-$\mathbf{B}$ `LinAlgError` guard in `canonical_analysis`, case-insensitive validated factor indexing in `fold_over`/`projection`, clean blank formatting for 0-df mean squares in `anova.table`, and accurate `i_criterion`/`mixture.fit` docstrings.
+
 ## [1.0.0] - 2026-12-14
 
 ### Added

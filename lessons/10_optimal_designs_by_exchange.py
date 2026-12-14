@@ -47,15 +47,26 @@
 # \mathbf{M}(\xi) = \frac{1}{N}\mathbf{X}^{\top}\mathbf{X} = \frac{1}{N}\sum_{i=1}^{N} \mathbf{f}(\mathbf{z}_i)\mathbf{f}(\mathbf{z}_i)^{\top}. \tag{10.2}
 # $$
 #
-# At any query location $\mathbf{z} \in \mathcal{X}$, the predicted mean response $\hat{y}(\mathbf{z}) = \mathbf{f}(\mathbf{z})^{\top}\hat{\boldsymbol{\beta}}$ has variance $\operatorname{Var}(\hat{y}(\mathbf{z})) = \sigma^2 \mathbf{f}(\mathbf{z})^{\top}(\mathbf{X}^{\top}\mathbf{X})^{-1}\mathbf{f}(\mathbf{z})$. Multiplying by $N / \sigma^2$ removes both process noise and sample size to yield the dimensionless scaled prediction variance (SPV):
+# At any query location $\mathbf{z} \in \mathcal{X}$, the predicted mean response $\hat{y}(\mathbf{z}) = \mathbf{f}(\mathbf{z})^{\top}\hat{\boldsymbol{\beta}}$ has variance $\operatorname{Var}[\hat{y}(\mathbf{z})] = \sigma^2 \mathbf{f}(\mathbf{z})^{\top}(\mathbf{X}^{\top}\mathbf{X})^{-1}\mathbf{f}(\mathbf{z})$. Multiplying by $N / \sigma^2$ removes both process noise $\sigma^2$ and total run count $N$ to yield the dimensionless scaled prediction variance (SPV):
 #
 # $$
-# \operatorname{SPV}(\mathbf{z}; \xi) = N \mathbf{f}(\mathbf{z})^{\top}(\mathbf{X}^{\top}\mathbf{X})^{-1}\mathbf{f}(\mathbf{z}) = \mathbf{f}(\mathbf{z})^{\top}\mathbf{M}(\xi)^{-1}\mathbf{f}(\mathbf{z}). \tag{10.3}
+# \operatorname{SPV}(\mathbf{z}; \xi) = \frac{N \operatorname{Var}[\hat{y}(\mathbf{z})]}{\sigma^2} = N \mathbf{f}(\mathbf{z})^{\top}(\mathbf{X}^{\top}\mathbf{X})^{-1}\mathbf{f}(\mathbf{z}) = \mathbf{f}(\mathbf{z})^{\top}\mathbf{M}(\xi)^{-1}\mathbf{f}(\mathbf{z}). \tag{10.3}
 # $$
 #
-# ### Alphabetical Optimality Criteria
+# **How to interpret per-run SPV scaling (a common self-study pitfall):** Notice the explicit factor of $N$ in Equation (10.3). Actual prediction uncertainty in physical units is $\operatorname{Var}[\hat{y}(\mathbf{z})] = (\sigma^2 / N)\operatorname{SPV}(\mathbf{z}; \xi)$. Multiplying by $N$ puts unequal-budget designs on an equal *per-run* footing: if you execute an exact duplicate of an $N$ run experiment (so total runs double to $2N$ ), actual prediction variance $\operatorname{Var}[\hat{y}(\mathbf{z})]$ drops by half, while $\mathbf{M}(\xi)$ and $\operatorname{SPV}(\mathbf{z}; \xi)$ remain unchanged. Conversely, if you add two extra runs at locations that barely reduce $\operatorname{Var}[\hat{y}(\mathbf{z})]$ at some point $\mathbf{z}_0$ (for example, adding corner runs when querying the center $\mathbf{z}_0 = \mathbf{0}$ ), then $\operatorname{Var}[\hat{y}(\mathbf{0})]$ shrinks only slightly while the multiplier $N$ increases from $9$ to $11$, causing $\operatorname{SPV}(\mathbf{0}; \xi)$ to *rise* even though actual prediction error went down. Always divide $\operatorname{SPV}$ by $N$ when comparing absolute prediction precision across different run budgets.
 #
-# Because $\mathbf{M}(\xi)$ is a $p \times p$ symmetric positive-semidefinite matrix, competing scalar summaries emphasize different engineering objectives:
+# ### Alphabetical Optimality Criteria and Decision Guide
+#
+# Because $\mathbf{M}(\xi)$ is a $p \times p$ symmetric positive-semidefinite matrix, no single scalar ordering dominates every application. The four classical alphabetical criteria summarize $\mathbf{M}(\xi)^{-1}$ according to whether the engineer cares most about model coefficients or response-surface predictions:
+#
+# | Criterion | Primary Engineering Goal | Objective Maximized by Optimizer | Coding / Scale Invariant? | Where Runs Typically Cluster |
+# | :--- | :--- | :--- | :--- | :--- |
+# | **D-optimal** | Pinpoint all $p$ model parameters jointly (screening, kinetic discrimination) | $\Phi_D = \log\det(\mathbf{X}^{\top}\mathbf{X})$ | Yes (invariant to nonsingular linear reparameterization) | Extreme corners and boundary vertices for maximum lever arm |
+# | **A-optimal** | Minimize sum of individual parameter variances in coded units | $\Phi_A = -\operatorname{tr}\left[(\mathbf{X}^{\top}\mathbf{X})^{-1}\right]$ | No (depends on factor units and centering) | Balanced across boundaries with moderate interior support |
+# | **I-optimal** | Map a smooth response surface accurately across the whole operating region | $\Phi_I = -N\operatorname{tr}\left[(\mathbf{X}^{\top}\mathbf{X})^{-1}\mathbf{W}\right]$ | Yes (integrates coordinate-free $\operatorname{SPV}$ over $\mathcal{X}$ ) | Shifts replicates toward the center and face midpoints where domain volume concentrates |
+# | **G-optimal** | Guard against worst-case prediction spikes anywhere in $\mathcal{X}$ | $\Phi_G = -\max_{\mathbf{z}\in\mathcal{X}}\operatorname{SPV}(\mathbf{z}; \xi)$ | Yes (minimax over coordinate-free $\operatorname{SPV}$ ) | Spreads support across corners, edges, and center to cap boundary peaks at $\approx p$ |
+#
+# Let us examine the algebraic structure of each criterion in detail:
 #
 # 1. **D-optimality (determinant / parameter estimation):** Under Gaussian errors, the $(1-\alpha)$ joint confidence ellipsoid for $\boldsymbol{\beta}$,
 #    $\{\boldsymbol{\beta} : (\boldsymbol{\beta} - \hat{\boldsymbol{\beta}})^{\top}(\mathbf{X}^{\top}\mathbf{X})(\boldsymbol{\beta} - \hat{\boldsymbol{\beta}}) \le p s^2 F_{1-\alpha, p, N-p}\}$, has volume proportional to $\det(\mathbf{X}^{\top}\mathbf{X})^{-1/2}$. Maximizing
@@ -66,23 +77,29 @@
 #
 #    minimizes confidence-ellipsoid volume and remains invariant under nonsingular linear reparameterizations of $\mathbf{f}(\mathbf{z})$. Raising the determinant ratio to the $1/p$ power puts $D_{\text{eff}}$ on a per-run scale: a design with $D_{\text{eff}} = 0.90$ requires $1/0.90 \approx 1.11$ times as many runs to match the ellipsoid volume of $\xi_{\text{ref}}$.
 #
-# 2. **A-optimality (average coefficient variance):** Maximizing $\Phi_A(\mathbf{X}) = -\operatorname{tr}\left((\mathbf{X}^{\top}\mathbf{X})^{-1}\right)$ minimizes the sum of the individual parameter variances $\sigma^2 \sum_{j=1}^{p} [(\mathbf{X}^{\top}\mathbf{X})^{-1}] _{jj}$. Unlike $\Phi_D$, $\Phi_A$ depends on factor scaling and coding.
+# 2. **A-optimality (average coefficient variance):** Maximizing $\Phi_A(\mathbf{X}) = -\operatorname{tr}\left((\mathbf{X}^{\top}\mathbf{X})^{-1}\right)$ minimizes the sum of the individual parameter variances $\sigma^2 \sum_{j=1}^{p} [(\mathbf{X}^{\top}\mathbf{X})^{-1}] _{jj}$. Unlike $\Phi_D$, $\Phi_A$ depends on factor scaling and coding, so factors must always be scaled to $[-1, +1]$ before applying A-optimality.
 #
-# 3. **I-optimality (integrated prediction variance):** When the goal is accurate surface prediction across the entire operating window $\mathcal{X}$, one minimizes the domain-averaged SPV. Using the cyclic trace identity $\mathbf{f}^{\top}\mathbf{A}\mathbf{f} = \operatorname{tr}(\mathbf{A}\mathbf{f}\mathbf{f}^{\top})$, the spatial integral separates cleanly from the candidate runs:
+# 3. **I-optimality (integrated prediction variance) and the cyclic trace trick:** When the goal is accurate surface prediction across the entire operating window $\mathcal{X}$, one minimizes the domain-averaged SPV. At first glance, evaluating $\int_{\mathcal{X}} \mathbf{f}(\mathbf{z})^{\top}(\mathbf{X}^{\top}\mathbf{X})^{-1}\mathbf{f}(\mathbf{z}) d\mathbf{z}$ inside an optimizer looks prohibitively expensive because $(\mathbf{X}^{\top}\mathbf{X})^{-1}$ changes at every candidate coordinate move. However, because $\mathbf{f}(\mathbf{z})^{\top}\mathbf{A}\mathbf{f}(\mathbf{z})$ is a $1 \times 1$ scalar, it equals its own matrix trace, and the cyclic trace property $\operatorname{tr}(\mathbf{B}\mathbf{C}) = \operatorname{tr}(\mathbf{C}\mathbf{B})$ factors the design matrix out of the integral completely:
+#
+#    $$
+#    \mathbf{f}(\mathbf{z})^{\top}\mathbf{A}\mathbf{f}(\mathbf{z}) = \operatorname{tr}\left(\mathbf{f}(\mathbf{z})^{\top}\mathbf{A}\mathbf{f}(\mathbf{z})\right) = \operatorname{tr}\left(\mathbf{A}\mathbf{f}(\mathbf{z})\mathbf{f}(\mathbf{z})^{\top}\right),
+#    $$
+#
+#    where $\mathbf{A} = (\mathbf{X}^{\top}\mathbf{X})^{-1}$ is constant with respect to the integration variable $\mathbf{z}$. Moving the constant matrix $\mathbf{A}$ outside the integral yields
 #
 #    $$
 #    \Phi_I(\mathbf{X}) = -\frac{1}{\lvert\mathcal{X}\rvert}\int_{\mathcal{X}} \operatorname{SPV}(\mathbf{z}; \xi)   d\mathbf{z}\Big|_{\text{exact}} = -N \operatorname{tr}\left((\mathbf{X}^{\top}\mathbf{X})^{-1}\mathbf{W}\right), \qquad \mathbf{W} = \frac{1}{\lvert\mathcal{X}\rvert}\int_{\mathcal{X}} \mathbf{f}(\mathbf{z})\mathbf{f}(\mathbf{z})^{\top} d\mathbf{z}. \tag{10.5}
 #    $$
 #
-#    Note: On a hyperrectangle $\mathcal{X} = \prod_{l=1}^k [a_l, b_l]$, every monomial entry of the moment matrix $\mathbf{W}$ factors into closed-form 1-D integrals $\frac{b_l^{m+1} - a_l^{m+1}}{(m+1)(b_l - a_l)}$, eliminating Monte Carlo integration noise completely.
+#    Because $\mathbf{W}$ depends only on the domain geometry $\mathcal{X}$ and polynomial basis $\mathbf{f}$, we integrate $\mathbf{W}$ *once* before optimization starts; every candidate design evaluation during coordinate exchange reduces to a fast $p \times p$ matrix inner product $\sum_{a,b} [(\mathbf{X}^{\top}\mathbf{X})^{-1}] _{ab} W_{ab}$. Moreover, on a hyperrectangle $\mathcal{X} = \prod_{l=1}^k [a_l, b_l]$, every monomial entry of $\mathbf{W}$ factors into closed-form 1-D integrals $\frac{b_l^{m+1} - a_l^{m+1}}{(m+1)(b_l - a_l)}$, eliminating Monte Carlo integration noise completely.
 #
-# 4. **G-optimality and the Kiefer-Wolfowitz General Equivalence Theorem:** G-optimality guards against worst-case prediction error by maximizing $\Phi_G(\mathbf{X}) = -\max_{\mathbf{z}\in\mathcal{X}} \operatorname{SPV}(\mathbf{z}; \xi)$. Averaging $\operatorname{SPV}$ over the $N$ design points themselves always yields $p$:
+# 4. **G-optimality and the Kiefer-Wolfowitz General Equivalence Theorem:** G-optimality guards against worst-case prediction error by maximizing $\Phi_G(\mathbf{X}) = -\max_{\mathbf{z}\in\mathcal{X}} \operatorname{SPV}(\mathbf{z}; \xi)$. Averaging $\operatorname{SPV}$ over the $N$ executed design points themselves always equals $p$:
 #
 #    $$
 #    \frac{1}{N}\sum_{i=1}^{N} \operatorname{SPV}(\mathbf{z}_i; \xi) = \operatorname{tr}\left(\mathbf{X}(\mathbf{X}^{\top}\mathbf{X})^{-1}\mathbf{X}^{\top}\right) = \operatorname{tr}(\mathbf{I}_p) = p.
 #    $$
 #
-#    Because the maximum over all $\mathbf{z} \in \mathcal{X}$ cannot be smaller than the average over the subset $\{\mathbf{z} _1, \dots, \mathbf{z} _N\} \subset \mathcal{X}$, every full-rank design satisfies $\max_{\mathbf{z}\in\mathcal{X}} \operatorname{SPV}(\mathbf{z}; \xi) \ge p$. Kiefer and Wolfowitz (1960) proved that for continuous probability measures $\xi$ on compact $\mathcal{X}$, D-optimality and G-optimality coincide:
+#    To see why this identity gives a universal lower bound on worst-case prediction error, picture $\operatorname{SPV}(\mathbf{z}; \xi)$ as a flexible canopy stretched over $\mathcal{X}$ whose average height at the $N$ support poles $\{\mathbf{z} _1, \dots, \mathbf{z} _N\}$ is locked at $p$. Because the maximum height over the entire region $\mathcal{X}$ can never be smaller than the average height across a subset of points inside $\mathcal{X}$, every full-rank design satisfies $\max_{\mathbf{z}\in\mathcal{X}} \operatorname{SPV}(\mathbf{z}; \xi) \ge p$. The best conceivable minimax canopy is completely level across all its support poles at height $p$, with no unvisited spot anywhere in $\mathcal{X}$ bulging above $p$. Kiefer and Wolfowitz (1960) proved that for continuous probability measures $\xi$ on compact $\mathcal{X}$, D-optimality and G-optimality achieve this exact ceiling together:
 #
 #    $$
 #    \xi^{\ast} \text{ maximizes } \log\det\mathbf{M}(\xi) \quad \Longleftrightarrow \quad \max_{\mathbf{z}\in\mathcal{X}} \operatorname{SPV}(\mathbf{z}; \xi^{\ast}) = p \quad \Longleftrightarrow \quad G_{\text{eff}}(\xi^{\ast}) = \frac{p}{\max_{\mathbf{z}\in\mathcal{X}} \operatorname{SPV}(\mathbf{z}; \xi^{\ast})} = 1. \tag{10.6}
@@ -90,9 +107,15 @@
 #
 #    Furthermore, $\operatorname{SPV}(\mathbf{z}; \xi^{\ast}) = p$ at every support point of $\xi^{\ast}$. For an exact $N$ run design where continuous optimal weights cannot be divided into integer counts, $G_{\text{eff}}(\xi) \in (0, 1]$ provides an absolute certificate of how close the discrete design is to the theoretical continuous optimum without knowing $\xi^{\ast}$ in advance.
 #
-# ### Coordinate Exchange and Rank-1 Matrix Updates
+# ### Coordinate Exchange and Chained Rank-1 Matrix Updates
 #
-# Exhaustive subset selection over a $q^k$ candidate grid scales as $\binom{q^k + N - 1}{N}$, which becomes intractable even for $k = 5$. Meyer and Nachtsheim (1995) avoided storing a $q^k$ candidate table altogether by cycling through each run $i \in \{1, \dots, N\}$ and each coordinate $l \in \{1, \dots, k\}$, scanning a 1-D grid of $q$ levels while holding all other entries fixed. Replacing row $i$ changes $\mathbf{f}(\mathbf{z}_i^{\text{old}}) = \mathbf{u}$ to $\mathbf{f}(\mathbf{z}_i^{\text{new}}) = \mathbf{v}$, which is a rank-2 modification $\mathbf{A}_{\text{new}} = \mathbf{A} - \mathbf{u}\mathbf{u}^{\top} + \mathbf{v}\mathbf{v}^{\top}$ of $\mathbf{A} = \mathbf{X}^{\top}\mathbf{X}$. Applying the matrix determinant lemma twice gives the exact determinant ratio in $\mathcal{O}(p^2)$ operations instead of an $\mathcal{O}(Np^2 + p^3)$ refactorization:
+# Exhaustive subset selection over a $q^k$ candidate grid scales as $\binom{q^k + N - 1}{N}$, which becomes intractable even for $k = 5$. Meyer and Nachtsheim (1995) avoided storing a $q^k$ candidate table altogether by cycling through each run $i \in \{1, \dots, N\}$ and each coordinate $l \in \{1, \dots, k\}$, scanning a 1-D grid of $q$ levels while holding all other entries fixed.
+#
+# Replacing row $i$ changes $\mathbf{f}(\mathbf{z}_i^{\text{old}}) = \mathbf{u}$ to $\mathbf{f}(\mathbf{z}_i^{\text{new}}) = \mathbf{v}$, which modifies $\mathbf{A} = \mathbf{X}^{\top}\mathbf{X}$ by a rank-2 update $\mathbf{A}_{\text{new}} = \mathbf{A} - \mathbf{u}\mathbf{u}^{\top} + \mathbf{v}\mathbf{v}^{\top}$. Rather than refactoring $\mathbf{A}_{\text{new}}$ from scratch in $\mathcal{O}(Np^2 + p^3)$ time for every grid candidate, we decompose the swap into a rank-1 downdate followed by a rank-1 update:
+#
+# 1. **Downdate step (remove old row):** Let $\mathbf{A}_{-} = \mathbf{A} - \mathbf{u}\mathbf{u}^{\top}$ remove old row $\mathbf{u}$. By the matrix determinant lemma and Sherman-Morrison formula,
+#    $\det(\mathbf{A}_{-}) = \det(\mathbf{A})\left(1 - \mathbf{u}^{\top}\mathbf{A}^{-1}\mathbf{u}\right)$ and $\mathbf{A}_{-}^{-1} = \mathbf{A}^{-1} + \dfrac{\mathbf{A}^{-1}\mathbf{u}\mathbf{u}^{\top}\mathbf{A}^{-1}}{1 - \mathbf{u}^{\top}\mathbf{A}^{-1}\mathbf{u}}$.
+# 2. **Update step (insert candidate row):** Applying the determinant lemma a second time to $\mathbf{A} _{\text{new}} = \mathbf{A} _{-} + \mathbf{v}\mathbf{v}^{\top}$ for candidate row $\mathbf{v}$ gives $\det(\mathbf{A} _{\text{new}}) = \det(\mathbf{A} _{-})\left(1 + \mathbf{v}^{\top}\mathbf{A} _{-}^{-1}\mathbf{v}\right)$. Substituting $\mathbf{A}_{-}^{-1}$ cancels the scalar denominator $(1 - \mathbf{u}^{\top}\mathbf{A}^{-1}\mathbf{u})$ identically, yielding the exact determinant ratio in $\mathcal{O}(p^2)$ operations using only $\mathbf{A}^{-1}$:
 #
 # $$
 # \frac{\det(\mathbf{A} - \mathbf{u}\mathbf{u}^{\top} + \mathbf{v}\mathbf{v}^{\top})}{\det(\mathbf{A})} = \left(1 - \mathbf{u}^{\top}\mathbf{A}^{-1}\mathbf{u}\right)\left(1 + \mathbf{v}^{\top}\mathbf{A}^{-1}\mathbf{v}\right) + \left(\mathbf{u}^{\top}\mathbf{A}^{-1}\mathbf{v}\right)^2. \tag{10.7}
@@ -256,7 +279,7 @@ print(f"Exact 9-run 3^2 G-eff     : {optimal.g_efficiency(Z_scratch9, t2_2d, box
 # > - **Singular random starts stall exact log-determinant:** For saturated or near-saturated second-order models ( $N \approx p$ ), a random sample from a coarse discrete grid often duplicates rows or places points on a conic section, yielding $\operatorname{rank}(\mathbf{X}) < p$ and $\log\det(\mathbf{X}^{\top}\mathbf{X}) = -\infty$. Without the ridge warm-up $\log\det(\mathbf{X}^{\top}\mathbf{X} + 10^{-6}\mathbf{I}_p)$, single-coordinate moves that remain rank-deficient all tie at $-\infty$ and the optimizer never escapes.
 # > - **Accumulated floating-point drift in rank-1 inverse updates:** While Equation (10.7) evaluates candidate moves rapidly using $\mathbf{A}^{-1}$, chaining hundreds of Sherman-Morrison inverse updates on nearly singular intermediate matrices can lose symmetry. Recomputing $\mathbf{A}^{-1}$ cleanly after accepting a move (or via QR/SVD as in `engdoe.optimal`) preserves machine precision.
 # > - **Local optima and candidate grid coarseness:** Coordinate exchange is a greedy ascent method on a nonconvex objective over discrete levels. Always use `n_starts >= 8` independent random initializations and ensure `levels >= degree + 1` (e.g., `levels = 21` for quadratic surfaces so interior optimal coordinates near $\pm 0.1$ or boundary cuts at $0.2$ are representable).
-# > - **Exact-N vs. continuous Kiefer-Wolfowitz optimality:** For $k = 2$ quadratic models on $[-1, 1]^2$, the continuous D-optimal measure $\xi^{\ast}$ is supported on the nine points of the $3^2$ lattice with unequal weights: $w_{\text{corner}} \approx 0.1458$, $w_{\text{edge}} \approx 0.0802$, and $w_{\text{center}} \approx 0.0960$, where $\max \operatorname{SPV} = 6 = p$ and $G_{\text{eff}}(\xi^{\ast}) = 1$. At an exact budget of $N = 9$ runs, integer granularity forces uniform weights $1/9 \approx 0.1111$ across the nine lattice points, leaving corners slightly underweighted ( $\operatorname{SPV}(\pm 1, \pm 1) = 29/4 = 7.25$, $G_{\text{eff}} = 24/29 \approx 0.8276$ ). Increasing the budget to $N = 13$ allows coordinate exchange to replicate all four corners ( $2/13 \approx 0.1538$ ), raising discrete $G_{\text{eff}}$ above $0.96$.
+# > - **Exact-N vs. continuous Kiefer-Wolfowitz optimality:** For $k = 2$ quadratic models on $[-1, 1]^2$, the continuous D-optimal measure $\xi^{\ast}$ is supported on the nine points of the $3^2$ lattice with unequal weights: $w_{\text{corner}} \approx 0.1458$, $w_{\text{edge}} \approx 0.0802$, and $w_{\text{center}} \approx 0.0962$, where $\max \operatorname{SPV} = 6 = p$ and $G_{\text{eff}}(\xi^{\ast}) = 1$. At an exact budget of $N = 9$ runs, integer granularity forces uniform weights $1/9 \approx 0.1111$ across the nine lattice points, leaving corners slightly underweighted ( $\operatorname{SPV}(\pm 1, \pm 1) = 29/4 = 7.25$, $G_{\text{eff}} = 24/29 \approx 0.8276$ ). Increasing the budget to $N = 14$ allows coordinate exchange to replicate all four corners ( $2/14 \approx 0.1429$ ) and the center ( $2/14 \approx 0.1429$ ), raising discrete $G_{\text{eff}}$ above $0.96$.
 
 # %% [markdown]
 # ## 4. Library Workflow and Publication Visuals
@@ -269,9 +292,9 @@ print(f"Exact 9-run 3^2 G-eff     : {optimal.g_efficiency(Z_scratch9, t2_2d, box
 
 # %%
 d9_D = optimal.coordinate_exchange(t2_2d, 9, box_2d, criterion="D", levels=21, n_starts=10, rng=R(10))
-d9_I = optimal.coordinate_exchange(t2_2d, 9, box_2d, criterion="I", levels=21, n_starts=10, rng=R(11))
+d9_I = optimal.coordinate_exchange(t2_2d, 9, box_2d, criterion="I", levels=21, n_starts=30, rng=R(11))
 d11_D = optimal.coordinate_exchange(t2_2d, 11, box_2d, criterion="D", levels=21, n_starts=10, rng=R(12))
-d11_I = optimal.coordinate_exchange(t2_2d, 11, box_2d, criterion="I", levels=21, n_starts=10, rng=R(13))
+d11_I = optimal.coordinate_exchange(t2_2d, 11, box_2d, criterion="I", levels=21, n_starts=30, rng=R(13))
 
 probe_pts = np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]])
 summary_rows = []
@@ -313,45 +336,47 @@ vd_D11 = rsm.variance_dispersion(d11_D["X"], t2_2d, radii, n_dir=1500, rng=R(20)
 vd_I11 = rsm.variance_dispersion(d11_I["X"], t2_2d, radii, n_dir=1500, rng=R(20))
 
 fig, axes = figure(1, 2)
+leg_kw = {"frameon": True, "facecolor": "white", "framealpha": 0.92, "edgecolor": "#cccccc"}
 
 # Panel (a): I-optimal 9-run SPV map in physical units with run multiplicities
-cf = axes[0].contourf(T_grid, C_grid, spv_grid_I9, levels=np.linspace(2.0, 8.5, 14), cmap=JOSEY_CMAP)
+cf = axes[0].contourf(T_grid, C_grid, spv_grid_I9, levels=np.linspace(2.5, 10.5, 17), cmap=JOSEY_CMAP)
 cbar = fig.colorbar(cf, ax=axes[0], pad=0.02)
-cbar.set_label("Scaled prediction variance SPV (-)")
+cbar.set_label(r"Scaled prediction variance $\mathrm{SPV}$ (-)")
 
-# Count replicated points for I-optimal (2 center runs, 4 edge midpoints, 3 corners or similar) and D-optimal
+# Count replicated points for the symmetric 9-run I-optimal design (2x exact center run at (0, 0))
 uniq_I, cnt_I = np.unique(np.round(d9_I["X"], 3), axis=0, return_counts=True)
+assert int(cnt_I[(uniq_I[:, 0] == 0.0) & (uniq_I[:, 1] == 0.0)][0]) == 2
 T_I = 180.0 + 20.0 * uniq_I[:, 0]
 C_I = 2.0 + 1.0 * uniq_I[:, 1]
-axes[0].scatter(T_I, C_I, s=48 * cnt_I, facecolor="white", edgecolor=COLORS["ink"], lw=1.4, zorder=5, clip_on=False, label="I-opt runs (size = reps)")
+axes[0].scatter(T_I, C_I, s=48 * cnt_I, facecolor="white", edgecolor=COLORS["ink"], lw=1.4, zorder=5, clip_on=False, label=r"$I$-opt runs (size $\propto$ reps)")
 for tx, cy, ct in zip(T_I, C_I, cnt_I):
     if ct > 1:
         axes[0].annotate(f"{ct}x", xy=(tx, cy), xytext=(6, 4), textcoords="offset points", fontsize=8.5, fontweight="bold", color=COLORS["ink"])
 axes[0].set_xlim(160.0, 200.0)
 axes[0].set_ylim(1.0, 3.0)
-axes[0].set_xlabel("Jacket temperature T (deg C)")
-axes[0].set_ylabel("Monomer concentration C (mol/L)")
-axes[0].legend(loc="upper left", bbox_to_anchor=(0.04, 0.94))
+axes[0].set_xlabel(r"Jacket temperature $T$ ($^\circ$C)")
+axes[0].set_ylabel(r"Monomer concentration $C$ (mol L$^{-1}$)")
+axes[0].legend(loc="upper left", bbox_to_anchor=(0.03, 0.95), **leg_kw)
 panel_label(axes[0], "(a)", "I-optimal SPV field (N = 9)")
 
 # Panel (b): Mean radial SPV dispersion comparing D-opt vs I-opt
-axes[1].plot(radii, vd_D9["mean"], color=COLORS["cobalt"], lw=1.8, label="D-optimal (N = 9)")
-axes[1].plot(radii, vd_I9["mean"], color=COLORS["crimson"], lw=1.8, label="I-optimal (N = 9)")
-axes[1].plot(radii, vd_D11["mean"], color=COLORS["cerulean"], lw=1.6, ls="--", label="D-optimal (N = 11)")
-axes[1].plot(radii, vd_I11["mean"], color=COLORS["coral"], lw=1.6, ls="--", label="I-optimal (N = 11)")
-axes[1].axhline(len(t2_2d), color=COLORS["muted"], lw=1.0, ls=":", label="Kiefer-Wolfowitz p = 6")
-axes[1].set_xlabel("Coded radial distance r from center (-)")
-axes[1].set_ylabel("Spherical-mean SPV (-)")
-axes[1].set_ylim(2.0, 6.6)
-axes[1].legend(loc="upper left", ncol=1)
+axes[1].plot(radii, vd_D9["mean"], color=COLORS["cobalt"], lw=1.8, label=r"$D$-optimal ($N = 9$)")
+axes[1].plot(radii, vd_I9["mean"], color=COLORS["crimson"], lw=1.8, label=r"$I$-optimal ($N = 9$)")
+axes[1].plot(radii, vd_D11["mean"], color=COLORS["cerulean"], lw=1.6, ls="--", label=r"$D$-optimal ($N = 11$)")
+axes[1].plot(radii, vd_I11["mean"], color=COLORS["coral"], lw=1.6, ls="--", label=r"$I$-optimal ($N = 11$)")
+axes[1].axhline(len(t2_2d), color=COLORS["muted"], lw=1.0, ls=":", label=r"Kiefer-Wolfowitz $p = 6$")
+axes[1].set_xlabel(r"Coded radial distance $r$ from center (-)")
+axes[1].set_ylabel(r"Spherical-mean $\mathrm{SPV}$ (-)")
+axes[1].set_ylim(2.4, 8.6)
+axes[1].legend(loc="upper left", ncol=1, **leg_kw)
 panel_label(axes[1], "(b)", "Interior vs boundary precision")
 
 show_figure(fig, "ch10_d_vs_i_spv")
 
 # %% [markdown]
-# The table and Figure 1 quantify the exact trade-off between parameter-oriented and prediction-oriented criteria:
-# - At $N = 9$, the D-optimal $3^2$ design attains $\operatorname{SPV}(0, 0) = 5.0000$ at the center and $\operatorname{SPV}(\pm 1, \pm 1) = 7.2500$ at the corners ( $G_{\text{eff}} = 6 / 7.25 = 0.8276$ ). Meanwhile, the $N = 9$ I-optimal design shifts a boundary run to the center (placing $2$ runs at $(0, 0)$ ), lowering interior prediction variance from $5.00$ down to roughly $2.9$ and cutting domain-mean SPV below $4.1$, at the cost of higher corner SPV.
-# - At $N = 11$, D-optimality replicates corners to tighten slope and interaction estimates, whereas I-optimality places center and edge replicates to keep the response surface tightly pinned across the reactor interior.
+# The summary table and Figure 1 reveal both the trade-off between parameter-oriented and prediction-oriented designs and an instructive lesson in per-run $\operatorname{SPV}$ scaling:
+# - **Comparing 9-run versus 11-run I-optimality:** At $N = 9$, the D-optimal $3^2$ design attains $\operatorname{SPV}(0, 0) = 5.0000$ at the center and $\operatorname{SPV}(\pm 1, \pm 1) = 7.2500$ at the corners ( $G_{\text{eff}} = 6 / 7.25 = 0.8276$ ). By contrast, the $N = 9$ I-optimal design places two exact center replicates at $(0, 0)$ ( $180\text{ }^\circ\text{C}, 2.0\text{ mol L}^{-1}$ ) and pulls two opposite boundary points slightly inward to $(1.0, \pm 0.8)$, lowering center scaled prediction variance from $5.0000$ down to $3.6096$ and reducing domain-mean $\operatorname{SPV}$ from $4.0500$ to $3.8400$, at the expense of higher corner $\operatorname{SPV}$ ( $10.1382$ at $(+1, \pm 1)$ ). Expanding to $N = 11$ allows I-optimality to cover all four corners and four edge midpoints while placing *three* runs at $(0, 0)$, dropping $\operatorname{SPV}(0, 0)$ further to $2.8947$ and domain-mean $\operatorname{SPV}$ to $3.5863$.
+# - **Why the 11-run D-optimal curve sits above the 9-run D-optimal curve in Figure 1(b):** A self-study reader glancing at `SPV(center) = 6.0143` for `D-optimal (N=11)` versus `5.0000` for `D-optimal (N=9)` might worry that running two extra reactor charges somehow made center predictions noisier. Recall Equation (10.3): $\operatorname{Var}[\hat{y}(0, 0)] / \sigma^2 = \operatorname{SPV}(0, 0) / N$. At $N = 9$, actual normalized center prediction variance is $5.0000 / 9 = 0.5556$. When D-optimality adds two extra runs at $N = 11$, it spends both runs replicating outer corners to sharpen linear and interaction slopes; those two corner replicates still reduce actual center variance modestly to $6.0143 / 11 = 0.5468$. However, multiplying $0.5468$ by the larger run count $N = 11$ yields $\operatorname{SPV}(0, 0) = 6.0143 > 5.0000$, signaling that the *per-run* efficiency of corner-heavy D-optimal allocation for predicting the center declined, whereas I-optimality lowered actual center variance sharply from $3.6096 / 9 = 0.4011$ down to $2.8947 / 11 = 0.2632$.
 #
 # ### Workflow B: Constrained Coordinate Exchange on the Corner-Cut Reactor Domain
 #
@@ -441,32 +466,32 @@ fig, axes = figure(1, 2)
 
 cf2 = axes[0].contourf(T_grid, C_grid, spv_cut_masked, levels=np.linspace(2.5, 7.5, 11), cmap=JOSEY_CMAP)
 cbar2 = fig.colorbar(cf2, ax=axes[0], pad=0.02, ticks=[2.5, 3.5, 4.5, 5.5, 6.5, 7.5])
-cbar2.set_label("Feasible SPV (-)")
+cbar2.set_label(r"Feasible $\mathrm{SPV}$ (-)")
 
 # Shade infeasible thermal-runaway triangle T in [184, 200], C > 2 + (1.2 - (T-180)/20)
 t_cut = np.array([184.0, 200.0, 200.0])
 c_cut = np.array([3.0, 2.2, 3.0])
 axes[0].fill(t_cut, c_cut, color=COLORS["peach"], alpha=0.85, zorder=2, label="Runaway zone")
-axes[0].plot([184.0, 200.0], [3.0, 2.2], ls="--", lw=1.6, color=COLORS["carmine"], zorder=3, label="Safety limit")
+axes[0].plot([184.0, 200.0], [3.0, 2.2], ls="--", lw=1.6, color=COLORS["carmine"], zorder=3, label=r"Safety limit ($x_1 + x_2 = 1.2$)")
 
 T_c9 = 180.0 + 20.0 * Z_cut9[:, 0]
 C_c9 = 2.0 + 1.0 * Z_cut9[:, 1]
-axes[0].scatter(T_c9, C_c9, s=46, facecolor="white", edgecolor=COLORS["ink"], lw=1.4, zorder=5, clip_on=False, label="D-opt runs")
+axes[0].scatter(T_c9, C_c9, s=46, facecolor="white", edgecolor=COLORS["ink"], lw=1.4, zorder=5, clip_on=False, label=r"$D$-opt runs")
 axes[0].set_xlim(160.0, 200.0)
 axes[0].set_ylim(1.0, 3.0)
-axes[0].set_xlabel("Jacket temperature T (deg C)")
-axes[0].set_ylabel("Monomer concentration C (mol/L)")
-axes[0].legend(loc="lower left", bbox_to_anchor=(0.04, 0.05))
+axes[0].set_xlabel(r"Jacket temperature $T$ ($^\circ$C)")
+axes[0].set_ylabel(r"Monomer concentration $C$ (mol L$^{-1}$)")
+axes[0].legend(loc="lower left", bbox_to_anchor=(0.03, 0.04), **leg_kw)
 panel_label(axes[0], "(a)", "Corner-cut reactor D-optimal design")
 
-axes[1].plot(budgets, deff_sq, "o-", color=COLORS["cobalt"], label="Unconstrained D-eff (vs 3^2)")
-axes[1].plot(budgets, deff_cut, "s-", color=COLORS["crimson"], label="Corner-cut D-eff (vs 3^2)")
-axes[1].plot(budgets, geff_cut, "^--", color=COLORS["plum"], label="Corner-cut feasible G-eff")
-axes[1].set_xlabel("Experimental budget N (runs)")
+axes[1].plot(budgets, deff_sq, "o-", color=COLORS["cobalt"], label=r"Unconstrained $D_{\mathrm{eff}}$ (vs $3^2$)")
+axes[1].plot(budgets, deff_cut, "s-", color=COLORS["crimson"], label=r"Corner-cut $D_{\mathrm{eff}}$ (vs $3^2$)")
+axes[1].plot(budgets, geff_cut, "^--", color=COLORS["plum"], label=r"Corner-cut feasible $G_{\mathrm{eff}}$")
+axes[1].set_xlabel(r"Experimental budget $N$ (runs)")
 axes[1].set_ylabel("Design efficiency (-)")
 axes[1].set_xticks(budgets)
-axes[1].set_ylim(0.58, 1.06)
-axes[1].legend(loc="lower right")
+axes[1].set_ylim(0.56, 1.06)
+axes[1].legend(loc="lower right", **leg_kw)
 panel_label(axes[1], "(b)", "Efficiency vs run budget N")
 
 show_figure(fig, "ch10_constrained_reactor_design")
@@ -474,10 +499,10 @@ show_figure(fig, "ch10_constrained_reactor_design")
 # %% [markdown]
 # ### How to Read Figures 1 and 2
 #
-# - **Figure 1(a)** maps the exact scaled prediction variance $\operatorname{SPV}(T, C)$ of the 9-run I-optimal quadratic design across jacket temperature ( $^\circ\text{C}$ ) and monomer concentration ( $\text{mol L}^{-1}$ ). White markers indicate executed reactor charges, scaled by replication count (`2x` at the center $(180\text{ }^\circ\text{C}, 2.0\text{ mol L}^{-1})$ ). Cool violet-blue tones across the central operating zone confirm $\operatorname{SPV} < 3.5$ throughout the process interior, whereas the unreplicated corner climbs above $8.0$.
-# - **Figure 1(b)** plots spherical-mean $\operatorname{SPV}$ from `rsm.variance_dispersion` against dimensionless radius $r = \sqrt{x_1^2 + x_2^2} \in [0, 1]$ for $N = 9$ (solid) and $N = 11$ (dashed). The dotted horizontal line at $p = 6$ marks the Kiefer-Wolfowitz minimax ceiling. I-optimal curves sit well below D-optimal curves for $r < 0.75$ and cross upward near the corners ( $r \to 1$ ).
+# - **Figure 1(a)** maps the exact scaled prediction variance $\operatorname{SPV}(T, C)$ of the 9-run I-optimal quadratic design across jacket temperature ( $^\circ\text{C}$ ) and monomer concentration ( $\text{mol L}^{-1}$ ). White markers indicate executed reactor charges, scaled by replication count (`2x` at the exact coded origin $(0, 0)$, corresponding to $180\text{ }^\circ\text{C}$ and $2.0\text{ mol L}^{-1}$ ). Cool violet-blue tones across the central operating zone confirm $\operatorname{SPV}(0, 0) = 3.61$ at the center (dipping to $\approx 2.8$ across the upper and lower interior lobes) and $\operatorname{SPV} < 4.0$ throughout the process interior, whereas the two unreplicated high-temperature corners $(200\text{ }^\circ\text{C}, 1.0\text{ or }3.0\text{ mol L}^{-1})$ climb to $10.14$.
+# - **Figure 1(b)** plots spherical-mean $\operatorname{SPV}$ from `rsm.variance_dispersion` against dimensionless radius $r = \sqrt{x_1^2 + x_2^2} \in [0, 1]$ for $N = 9$ (solid) and $N = 11$ (dashed). The dotted horizontal line at $p = 6$ marks the Kiefer-Wolfowitz minimax ceiling. Both I-optimal curves sit well below the D-optimal curves across the central operating core ( $r < 0.75$, starting at $3.61$ for $N = 9$ and $2.89$ for $N = 11$ ) and cross upward only near the outer perimeter ( $r \to 1$ ). As derived below Equation (10.3), the dashed $N = 11$ D-optimal curve starts at $6.01$ above the solid $N = 9$ curve ( $5.00$ ) because $\operatorname{SPV}$ multiplies actual normalized variance ( $0.547$ vs. $0.556$ ) by the total run count $N$.
 # - **Figure 2(a)** displays the feasible reactor pentagon under $x_1 + x_2 \le 1.2$. The carmine dashed line separates normal operation from the shaded peach thermal-runaway triangle. Rather than retreating to an inscribed sub-square, constrained coordinate exchange splits the lost $(200\text{ }^\circ\text{C}, 3.0\text{ mol L}^{-1})$ corner into two boundary vertices at $(184\text{ }^\circ\text{C}, 3.0\text{ mol L}^{-1})$ and $(200\text{ }^\circ\text{C}, 2.2\text{ mol L}^{-1})$, shifting the adjacent edge midpoints slightly to restore torque balance.
-# - **Figure 2(b)** tracks per-run D-efficiency (normalized to the unconstrained $3^2$ design) and feasible-domain G-efficiency from saturated $N = 6$ up to $N = 14$. Cutting off the corner costs roughly $11\%$ in D-efficiency relative to the unattainable square, while feasible G-efficiency peaks above $0.91$ at $N = 9$ and $N = 13$, showing near-minimax prediction over the safe operating window.
+# - **Figure 2(b)** tracks per-run D-efficiency (normalized to the unconstrained $3^2$ design) and feasible-domain G-efficiency from saturated $N = 6$ up to $N = 14$. Cutting off the upper-right corner costs roughly $11\%$ in per-run D-efficiency relative to the unattainable full square, while feasible-pentagon G-efficiency fluctuates non-monotonically with integer run divisibility—reaching $0.817$ at $N = 9$, dipping to $0.753$ at $N = 13$ when integer replication leaves one pentagon vertex relatively lighter, and climbing to $0.901$ at $N = 14$ as replicated vertices balance worst-case boundary variance across the safe operating window.
 
 # %% [markdown]
 # ## 5. Engineering Interpretation, Failure Modes, Summary, and Self-Check
@@ -502,13 +527,15 @@ show_figure(fig, "ch10_constrained_reactor_design")
 #
 # In a second-order polynomial, the pure quadratic columns $x_l^2$ vanish at the origin and equal $+1$ on faces and corners, so predicting $\hat{y}(\mathbf{0}) = \hat{\beta}_0$ relies heavily on interior support. D-optimality weights all six parameters equally through $\det(\mathbf{X}^{\top}\mathbf{X})$, favoring boundary points with large lever arms for linear and interaction slopes. I-optimality weights $(\mathbf{X}^{\top}\mathbf{X})^{-1}$ by the domain moment matrix $\mathbf{W}$, where the intercept entry $W_{00} = 1$ exceeds $W_{ll} = 1/3$ and $W_{ll,ll} = 1/5$, pulling replicates toward the center where most of the domain volume resides.
 # </details>
-#
+
+# %% [markdown]
 # <details>
 # <summary><strong>Self-Check Question 2: Suppose an exact 10-run design on a constrained polygon achieves G-efficiency equal to 0.94. Can any other 10-run design improve maximum SPV by 25 percent?</strong></summary>
 #
 # No. By Equation (10.6), *no* design—not even an infinite-run continuous probability measure—can achieve $\max_{\mathbf{z}\in\mathcal{X}} \operatorname{SPV}(\mathbf{z}) < p$, meaning $G_{\text{eff}}$ can never exceed $1.00$. Starting from $G_{\text{eff}} = 0.94$ (where $\max \operatorname{SPV} = p / 0.94 \approx 1.064 p$ ), the maximum theoretically conceivable reduction in worst-case scaled prediction variance is at most $6\%$.
 # </details>
-#
+
+# %% [markdown]
 # <details>
 # <summary><strong>Self-Check Question 3: Is A-optimality invariant when reactor temperature is re-expressed in Kelvin instead of coded [-1, +1] units?</strong></summary>
 #
@@ -520,7 +547,7 @@ show_figure(fig, "ch10_constrained_reactor_design")
 #
 # 1. **[Verify]** For the two-factor quadratic model ( $p = 6$ ) on $[-1, 1]^2$, construct the 7-run D-optimal design via `optimal.coordinate_exchange(..., n_runs=7, rng=R(0))` and compare it against a 7-run heuristic formed by appending one center point $(0, 0)$ to the 6-run saturated D-optimal design (`n_runs=6, rng=R(1)`). Verify that (a) the direct 7-run exchange design achieves $\Phi_D \ge \Phi_D(\text{6-run + center})$, (b) its relative D-efficiency against the heuristic is $\ge 1.000$, and (c) both designs leave only $N - p = 1$ residual degree of freedom.
 # 2. **[Diagnose]** A pilot reactor screen tests $k_c = 3$ continuous factors ( $x_1, x_2, x_3 \in [-1, 1]$ ) alongside one 3-level categorical catalyst vendor ( $z \in \{0, 1, 2\}$ ) in $N = 12$ runs under an additive first-order model. Explain why coding vendor as a single numeric column $\{-1, 0, +1\}$ misspecifies nonlinear vendor shifts; instead build the $p = 6$ model matrix $[1, x_1, x_2, x_3, \mathbb{I}(z=1), \mathbb{I}(z=2)]$, run coordinate exchange, and verify that the D-optimal design allocates exactly $4$ runs per vendor level and places all continuous factors at $\pm 1$ corners, achieving the exact upper bound $\det(\mathbf{X}^{\top}\mathbf{X}) = 12^3 \times 4^3 = 110592$ ( $\Phi_D = \ln 110592 \approx 11.6136$ ).
-# 3. **[Extend]** Write a pure-NumPy function `weighted_spv_max(Z, weights, terms, grid_n=51)` that evaluates $\max_{\mathbf{z}\in [-1,1]^2} \mathbf{f}(\mathbf{z})^{\top}\mathbf{M}(\xi)^{-1}\mathbf{f}(\mathbf{z})$ over a $51 \times 51$ Cartesian grid for any weighted design measure $\xi = \{(\mathbf{z} _i, w_i)\}$. Verify the Kiefer-Wolfowitz Equivalence Theorem on the $3^2$ support by comparing equal weights $w_i = 1/9$ ( $\max \operatorname{SPV} = 7.2500$, $G_{\text{eff}} = 24/29$ ) against the exact continuous D-optimal weights ( $w_{\text{corner}} = 0.1458$, $w_{\text{edge}} = 0.0802$, $w_{\text{center}} = 0.0960$, where $\max \operatorname{SPV} = 6.000$ to within $10^{-3}$ ), and track discrete $G_{\text{eff}}$ across exact D-optimal designs for $N \in \{6, 7, \dots, 14\}$.
+# 3. **[Extend]** Write a pure-NumPy function `weighted_spv_max(Z, weights, terms, grid_n=51)` that evaluates $\max_{\mathbf{z}\in [-1,1]^2} \mathbf{f}(\mathbf{z})^{\top}\mathbf{M}(\xi)^{-1}\mathbf{f}(\mathbf{z})$ over a $51 \times 51$ Cartesian grid for any weighted design measure $\xi = \{(\mathbf{z} _i, w_i)\}$. Verify the Kiefer-Wolfowitz Equivalence Theorem on the $3^2$ support by comparing equal weights $w_i = 1/9$ ( $\max \operatorname{SPV} = 7.2500$, $G_{\text{eff}} = 24/29$ ) against the exact continuous D-optimal weights ( $w_{\text{corner}} = 0.1458$, $w_{\text{edge}} = 0.0802$, $w_{\text{center}} = 0.0962$, where $\max \operatorname{SPV} = 6.000$ to within $10^{-3}$ ), and track discrete $G_{\text{eff}}$ across exact D-optimal designs for $N \in \{6, 7, \dots, 14\}$.
 #
 # Full worked solutions with verification plots are available in [Worked Solutions](../solutions/10_solutions.ipynb).
 #

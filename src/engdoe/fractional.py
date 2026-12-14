@@ -132,6 +132,16 @@ def alias_table(d: dict, max_len: int = 3) -> str:
     return "\n".join(lines)
 
 
+def _factor_index(f: str, n_cols: int) -> int:
+    s = str(f).strip().upper()
+    if len(s) != 1 or not ("A" <= s <= "Z"):
+        raise ValueError(f"Expected single factor letter A..Z, got {f!r}")
+    col = ord(s) - 65
+    if not (0 <= col < n_cols):
+        raise ValueError(f"Factor {s!r} out of range for design with {n_cols} columns")
+    return col
+
+
 def fold_over(d: dict, factors=None) -> np.ndarray:
     """Full fold-over (reverse every sign) or a fold-over on chosen factors; stacked with the original
     design the result raises the resolution or de-aliases the chosen factors."""
@@ -139,14 +149,14 @@ def fold_over(d: dict, factors=None) -> np.ndarray:
     X2 = -X if factors is None else X.copy()
     if factors is not None:
         for f in factors:
-            X2[:, ord(f) - 65] *= -1
+            X2[:, _factor_index(f, X.shape[1])] *= -1
     return np.vstack([X, X2])
 
 
 def projection(d: dict, factors) -> np.ndarray:
     """The design projected onto a subset of factors (a full factorial, possibly replicated, when the
     subset is below the resolution)."""
-    cols = [ord(f) - 65 for f in factors]
+    cols = [_factor_index(f, d["X"].shape[1]) for f in factors]
     return d["X"][:, cols]
 
 

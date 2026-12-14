@@ -166,7 +166,7 @@ If you use this book or its code in teaching or research, please cite it via [`C
   author  = {Wang, Yanwei},
   title   = {Design of Experiments from Scratch in Python --- Learning by Computing},
   year    = {2026},
-  version = {1.0.0},
+  version = {1.1.0},
   url     = {https://github.com/ktwyw/engdoe}
 }
 ```

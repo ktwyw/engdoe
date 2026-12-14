@@ -1,109 +1,145 @@
 # %% [markdown]
 # # 06 · Centre Points, Curvature Testing, and the Path of Steepest Ascent
 #
-# Screening narrows a long list of candidate controls down to two to four active drivers, yet the current plant operating window almost always sits on a sloping flank far from the economic optimum. Fitting an expensive twenty-run quadratic design on a remote hillside wastes experimental budget mapping local slope rather than locating the summit. Sequential response-surface methodology—introduced by Box & Wilson (1951)—divides optimization into two distinct phases: an inexpensive first-order exploration that climbs rapidly up the local gradient, followed by a second-order design deployed only after the slope flattens and surface curvature becomes statistically significant.
+# Screening narrows ten or fifteen candidate controls down to the two to four active factors that genuinely drive your process, yet the existing plant operating window almost never happens to sit on top of the economic optimum. Imagine hiking up a fog-shrouded mountain where visibility extends only ten meters around your boots. If you stand on a steep, uniform hillside two kilometers below the summit, staking out an elaborate twenty-point survey grid just to measure tiny local ground curvature wastes time and budget—what you need first is a fast, reliable compass reading that tells you (1) whether the ground underfoot is still essentially a flat inclined plane, and (2) which compass heading climbs steepest uphill. Only after sequential hikes bring you onto the rounded summit plateau—where slopes flatten out and the ground bends downward in every direction—does it pay to deploy a full second-order survey grid ( Chapters 07–09 ).
 #
-# Replicated center points provide the bridge between these two phases. Adding three to five runs at the center of a two-level factorial leaves every orthogonal main-effect and interaction estimate algebraically unchanged, supplies an independent model-free estimate of pure experimental error variance without replicating all $2^k$ corners, and isolates the sum of pure-quadratic curvatures in a single-degree-of-freedom F-test. When curvature is negligible, the fitted first-order plane defines the path of steepest ascent—subject to a critical scaling caveat every process engineer must master: changing the physical half-ranges used to code the factors rotates the search trajectory in physical operating space.
+# This two-phase sequential philosophy, introduced in the foundational paper of Box & Wilson (1951), is the engine of industrial **Response Surface Methodology ( RSM )**. *Replicated center points*—three to five independent runs executed right at the midpoint $\mathbf{x} = \mathbf{0}$ of a two-level factorial box—provide the exact statistical bridge between Phase I ( planar exploration and climbing ) and Phase II ( quadratic surface fitting ):
 #
-# **Prerequisites:** [Chapter 01](../notebooks/01_two_level_factorials.ipynb) (orthogonal two-level factorials) and [Chapter 05](../notebooks/05_screening_designs.ipynb) (screening designs and omitted-variable bias).
-# **Estimated time:** 70 min.
+# 1. **Zero perturbation of factorial effects:** Appending center runs at $\mathbf{x} = \mathbf{0}$ leaves every orthogonal $2^k$ main-effect and interaction estimate algebraically identical to the unaugmented factorial.
+# 2. **Model-free pure error:** True replicates at $\mathbf{x} = \mathbf{0}$ measure batch-to-batch process repeatability $\sigma^2$ directly on $n_C - 1$ degrees of freedom without having to duplicate all $2^k$ corner runs.
+# 3. **Single-degree-of-freedom curvature alarm:** Comparing the average of the $n_F$ corners ( $\bar{y} _F$ ) against the average of the $n_C$ center runs ( $\bar{y} _C$ ) isolates the sum of all pure-quadratic curvatures $\sum_{j=1}^k \beta_{jj}$ in a clean two-sample comparison.
+#
+# When that curvature test confirms local planarity, the fitted first-order slopes define the **path of steepest ascent**—subject to a crucial geometric subtlety that trips up many practitioners on their first plant trial: steepest ascent is defined in *coded* coordinates, meaning that changing the physical half-ranges $\Delta u_j$ you chose when coding your factors physically rotates the search trajectory across the operating map by $(\Delta u_j)^2$.
+#
+# **Prerequisites:** [Chapter 01](../notebooks/01_two_level_factorials.ipynb) ( orthogonal two-level factorials ) and [Chapter 05](../notebooks/05_screening_designs.ipynb) ( screening designs, coding, and omitted-variable bias ).
+# **Estimated time:** 85 min.
 
 # %% [markdown]
 # ## 1. Learning Objectives and Engineering Context
 #
 # By the end of this chapter, you will be able to:
 #
-# 1. **Prove** that appending $n_C$ center runs at $\mathbf{x} = \mathbf{0}$ preserves orthogonality and leaves all $2^k$ main-effect and interaction slopes unchanged while estimating $\sum_{j=1}^k \beta_{jj}$ via $\bar{y} _F - \bar{y} _C$.
-# 2. **Derive** the single-degree-of-freedom curvature sum of squares $SS_{\mathrm{curv}}$ and pure-error F-test on $(1, n_C - 1)$ degrees of freedom to decide between planar climbing and second-order augmentation.
-# 3. **Formulate** the Box-Wilson Lagrangian steepest-ascent direction $\Delta \mathbf{x} \propto \hat{\mathbf{b}}$ and demonstrate algebraically and numerically how rescaling natural half-ranges $\Delta u_j$ rotates the physical ascent path by $(\Delta u_j)^2$.
-# 4. **Design** noise-resilient sequential climbs (`sq.steepest_ascent_path`, `sq.climb`) comparing step sizes and stopping rules on a catalytic reactor yield surface (`models.hill_process`) and diagnosing planarity on the coating screen (`screening_2k7_3.csv`).
+# 1. **Prove** that appending $n_C$ center runs at $\mathbf{x} = \mathbf{0}$ preserves column orthogonality and leaves all $2^k$ main-effect and interaction slopes unchanged while estimating $\sum_{j=1}^k \beta_{jj}$ via $\bar{y} _F - \bar{y} _C$.
+# 2. **Derive** the single-degree-of-freedom curvature sum of squares $SS_{\mathrm{curv}}$ directly from the squared two-sample `t`-statistic comparing corners against center replicates, yielding an exact pure-error F-test on $(1, n_C - 1)$ degrees of freedom.
+# 3. **Formulate** the Box-Wilson Lagrangian steepest-ascent vector $\Delta \mathbf{x} \propto \hat{\mathbf{b}}$ and prove algebraically and numerically why rescaling natural half-ranges $\Delta u_j$ rotates the physical step ratio $\Delta u_1 / \Delta u_2$ proportionally to $(\Delta u_1 / \Delta u_2)^2$.
+# 4. **Design** noise-resilient sequential climbs (`sq.steepest_ascent_path`, `sq.climb`) comparing step sizes and single- versus two-decrease stopping rules on a catalytic reactor yield surface (`models.hill_process`) and confirming local planarity on the coating screen (`screening_2k7_3.csv`).
 #
 # ### Engineering Context
 #
-# Two process examples anchor our sequential optimization workflow:
+# Two process campaigns illustrate how center-point diagnostics and sequential climbing operate together:
 #
-# - **Catalytic reactor yield climb (`models.hill_process`, Tier 2 synthetic response-surface simulator):** A continuous stirred catalytic reactor converts feed into product yield $y$ in $\mathrm{wt\%}$ as a function of two dominant controls identified during screening: mean residence time $u_1$ in $\mathrm{min}$ ( initial center $u_{1,0} = 22.5\ \mathrm{min}$, half-range $\Delta u_1 = 5.0\ \mathrm{min}$ ) and jacket temperature $u_2$ in $\mathrm{^\circ C}$ ( initial center $u_{2,0} = 165.0\ \mathrm{^\circ C}$, half-range $\Delta u_2 = 10.0\ \mathrm{^\circ C}$ ). In global benchmark coordinates $\mathbf{z} = ((u_1 - 30)/10, (u_2 - 150)/10)^\top$, the initial window centers at $\mathbf{z} _0 = (-1.5, +1.5)$ under reference half-width $0.5$, well away from the true yield peak of $85.0\ \mathrm{wt\%}$ at $\mathbf{z} _{\mathrm{opt}} = (+2.3, -1.1)$, with run-to-run measurement noise $\sigma = 0.8\ \mathrm{wt\%}$.
-# - **Roll-to-roll coating screen follow-up (`screening_2k7_3.csv`, Tier 2 synthetic recovery dataset):** Before moving oven temperature $A$, plasma power $D$, and curing airflow $F$ after Chapter 05's 16-run $2^{7-3} _{\mathrm{IV}}$ screen, the three center coils ( runs 17–19, adhesion in $\mathrm{N/cm}$ ) test whether the operating region is already curved or ready for a first-order move.
+# - **Catalytic reactor yield climb (`models.hill_process`, Tier 2 synthetic response-surface simulator):** A continuous stirred catalytic reactor converts feed into desired product yield $y$ in $\mathrm{wt\%}$ governed by two active controls identified during screening: mean residence time $u_1$ in $\mathrm{min}$ ( initial local center $u_{1,0} = 15.0\ \mathrm{min}$, half-range $\Delta u_1 = 5.0\ \mathrm{min}$ ) and jacket temperature $u_2$ in $\mathrm{^\circ C}$ ( initial local center $u_{2,0} = 165.0\ \mathrm{^\circ C}$, half-range $\Delta u_2 = 5.0\ \mathrm{^\circ C}$ ). Under the simulator's global benchmark mapping $z_1 = (u_1 - 30)/10$ and $z_2 = (u_2 - 150)/10$, this initial $2^2$ window centers at $\mathbf{z} _0 = (-1.5, +1.5)$ with local half-width $\Delta \mathbf{z} = (0.5, 0.5)$ —far down the flank from the true yield summit of $85.0\ \mathrm{wt\%}$ located at $(u_1^{\ast}, u_2^{\ast}) = (53.0\ \mathrm{min}, 139.0\ \mathrm{^\circ C})$, i.e., $\mathbf{z} _{\mathrm{opt}} = (+2.3, -1.1)$, under run-to-run measurement noise $\sigma = 0.8\ \mathrm{wt\%}$.
+# - **Roll-to-roll coating screen follow-up (`screening_2k7_3.csv`, Tier 2 synthetic recovery dataset):** Before moving web tension $A$, UV cure dose $D$, and nip pressure $F$ after Chapter 05's 16-run $2^{7-3} _{\mathrm{IV}}$ screen, the three center coils ( runs 17–19, peel adhesion in $\mathrm{N/cm}$ ) test whether the operating region is already curved or safe for a planar step.
 
 # %% [markdown]
 # ## 2. Physical Principles and Mathematical Formulation
 #
-# ### Orthogonality Preservation and Pure-Quadratic Isolation via Center Runs
+# ### Why Appending Center Points Leaves Every Factorial Slope Untouched
 #
-# Map natural process variables $u_j$ around the current local operating center $u_{j,0}$ with half-range $\Delta u_j > 0$ into local coded coordinates $x_j \in [-1, +1]$:
+# Around the current plant operating center $\mathbf{u} _0 = (u_{1,0}, \dots, u_{k,0})^\top$ with chosen physical half-ranges $\Delta u_j > 0$, define local coded coordinates $x_j \in [-1, +1]$:
 #
 # $$
 # x_j = \frac{u_j - u_{j,0}}{\Delta u_j}, \quad j = 1, \dots, k. \tag{6.1}
 # $$
 #
-# Consider an orthogonal two-level factorial ( or fractional factorial of Resolution $\ge \mathrm{III}$ ) comprising $n_F$ corner runs $\mathbf{x} _u \in \{-1, +1\}^k$ ( $u = 1, \dots, n_F$ ) augmented with $n_C \ge 2$ replicated runs at the center $\mathbf{x} _u = \mathbf{0}$ ( $u = n_F + 1, \dots, N$, where $N = n_F + n_C$ ). Suppose the true local response follows a second-order Taylor expansion:
+# Consider an orthogonal two-level design ( either a full $2^k$ factorial or a regular fractional factorial of Resolution $\ge \mathrm{III}$ ) with $n_F$ corner runs $\mathbf{x} _u \in \{-1, +1\}^k$ ( $u = 1, \dots, n_F$ ), and append $n_C \ge 2$ replicated runs right at the origin $\mathbf{x} _u = \mathbf{0}$ ( $u = n_F + 1, \dots, N$, where $N = n_F + n_C$ ). To see visually why center runs never disturb factorial contrasts, write out the design columns of a $2^2$ factorial augmented with $n_C = 3$ center runs:
+#
+# | Run group | $1$ (Intercept) | $x_1$ | $x_2$ | $x_1 x_2$ | $x_1^2$ | $x_2^2$ |
+# | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+# | Corner 1 | $+1$ | $-1$ | $-1$ | $+1$ | $+1$ | $+1$ |
+# | Corner 2 | $+1$ | $+1$ | $-1$ | $-1$ | $+1$ | $+1$ |
+# | Corner 3 | $+1$ | $-1$ | $+1$ | $-1$ | $+1$ | $+1$ |
+# | Corner 4 | $+1$ | $+1$ | $+1$ | $+1$ | $+1$ | $+1$ |
+# | Centers 5–7 ( $n_C = 3$ ) | $+1$ | $0$ | $0$ | $0$ | $0$ | $0$ |
+#
+# Inspect columns $x_1$, $x_2$, and $x_1 x_2$ in that table. Appending zeros at the bottom adds $0$ to every column sum ( $\sum_{u=1}^N x_{uj} = 0$, so columns $x_1, x_2, x_1 x_2$ remain strictly orthogonal to the intercept column $1$ and to each other ), adds $0$ to every column sum of squares ( $\sum_{u=1}^N x_{uj}^2 = n_F$ ), and adds $0 \times y_u = 0$ to every numerator inner product ( $\sum_{u=1}^N x_{uj} y_u = \sum_{u=1}^{n_F} x_{uj} y_u$ ). Therefore, ordinary least-squares estimates $\hat{\beta} _j = (\sum_{u=1}^{n_F} x_{uj} y_u) / n_F$ and $\hat{\beta} _{jl} = (\sum_{u=1}^{n_F} x_{uj} x_{ul} y_u) / n_F$ are **algebraically invariant** to how many center runs you add.
+#
+# ### Isolating Pure-Quadratic Curvature and the Two-Sample `t`-Test Connection
+#
+# Now look at the last two columns of the table above— $x_1^2$ and $x_2^2$ —when the true physical response follows a smooth second-order Taylor surface:
 #
 # $$
 # y(\mathbf{x}) = \beta_0 + \sum_{j=1}^k \beta_j x_j + \sum_{1 \le j < l \le k} \beta_{jl} x_j x_l + \sum_{j=1}^k \beta_{jj} x_j^2 + \varepsilon, \quad \varepsilon \sim \mathcal{N}(0, \sigma^2). \tag{6.2}
 # $$
 #
-# Appending $n_C$ rows of zeros to the factorial columns $x_{uj}$ and $x_{uj}x_{ul}$ adds zero to every column sum $\sum_{u=1}^N x_{uj} = 0$, zero to every sum of squares $\sum_{u=1}^N x_{uj}^2 = n_F$, and zero to every inner product with the response $\sum_{u=1}^N x_{uj} y_u = \sum_{u=1}^{n_F} x_{uj} y_u$. Consequently, ordinary least-squares estimates of all main effects $\hat{\beta} _j$ and two-factor interactions $\hat{\beta} _{jl}$ are **completely invariant to the addition of center runs**.
+# Notice that $x_1^2$ and $x_2^2$ are still identical to each other ( $+1$ on every corner, $0$ at every center run ), so a $2^k + n_C$ design **cannot** separate $\beta_{11}$ from $\beta_{22}$ individually. However, they are no longer identical to the intercept column $1$. Let $\bar{y} _F = n_F^{-1}\sum_{u=1}^{n_F} y_u$ be the sample average of all $n_F$ corner runs and $\bar{y} _C = n_C^{-1}\sum_{m=1}^{n_C} y_{C,m}$ be the sample average of the $n_C$ center replicates:
 #
-# Meanwhile, evaluate the expected sample averages of the $n_F$ factorial runs ( $\bar{y} _F = n_F^{-1}\sum_{u=1}^{n_F} y_u$ ) and the $n_C$ center runs ( $\bar{y} _C = n_C^{-1}\sum_{m=1}^{n_C} y_{C,m}$ ). At the center $\mathbf{x} = \mathbf{0}$, every linear, interaction, and quadratic term vanishes, giving $\mathbb{E}[\bar{y} _C] = \beta_0$. Across the $n_F$ corner runs, $x_{uj}^2 = (\pm 1)^2 = 1$ for every $u$ and $j$, while $\sum_{u=1}^{n_F} x_{uj} = 0$ and ( provided no defining word has length $2$, i.e., Resolution $\ge \mathrm{III}$ ) $\sum_{u=1}^{n_F} x_{uj}x_{ul} = 0$. Averaging Equation (6.2) over the corners therefore gives $\mathbb{E}[\bar{y} _F] = \beta_0 + \sum_{j=1}^k \beta_{jj}$. Subtracting the two sample means isolates the exact trace of the pure-quadratic Hessian diagonal:
+# - **At the center** ( $\mathbf{x} = \mathbf{0}$ ): every $x_j = 0$, $x_j x_l = 0$, and $x_j^2 = 0$, leaving $\mathbb{E}[\bar{y} _C] = \beta_0$. Geometrically, $\bar{y} _C$ measures the true surface height right at the middle of the box.
+# - **Across the corners** ( $\mathbf{x} \in \{-1, +1\}^k$ ): every $x_{uj}^2 = (\pm 1)^2 = +1$, while the balanced $\pm 1$ signs force $\sum_{u=1}^{n_F} x_{uj} = 0$ and ( for any design of Resolution $\ge \mathrm{III}$ ) $\sum_{u=1}^{n_F} x_{uj}x_{ul} = 0$. Thus all linear slopes and two-factor interactions cancel out of the corner average, leaving $\mathbb{E}[\bar{y} _F] = \beta_0 + \sum_{j=1}^k \beta_{jj}$. Geometrically, on a flat plane $\bar{y} _F$ predicts the exact height at the midpoint by linear interpolation; if the surface is a concave dome curving downward ( $\sum \beta_{jj} < 0$ ), the corners sag below the center peak so $\bar{y} _F - \bar{y} _C < 0$.
+#
+# Subtracting the two independent sample averages isolates the exact trace ( diagonal sum ) of the pure-quadratic curvatures:
 #
 # $$
-# \mathbb{E}[\bar{y}_F - \bar{y}_C] = \sum_{j=1}^k \beta_{jj}, \quad \operatorname{Var}(\bar{y}_F - \bar{y}_C) = \sigma^2\left(\frac{1}{n_F} + \frac{1}{n_C}\right) = \sigma^2 \frac{n_F + n_C}{n_F n_C}. \tag{6.3}
+# \mathbb{E}[\bar{y}_F - \bar{y}_C] = \sum_{j=1}^k \beta_{jj}, \qquad \operatorname{Var}(\bar{y}_F - \bar{y}_C) = \operatorname{Var}(\bar{y}_F) + \operatorname{Var}(\bar{y}_C) = \sigma^2\left(\frac{1}{n_F} + \frac{1}{n_C}\right) = \sigma^2 \frac{n_F + n_C}{n_F n_C}. \tag{6.3}
 # $$
 #
-# Standardizing $(\bar{y} _F - \bar{y} _C)$ by its variance factor yields the single-degree-of-freedom curvature sum of squares $SS_{\mathrm{curv}}$, which is tested against the model-free pure-error sample variance $s_{\mathrm{pure}}^2$ computed strictly from the $n_C$ true replicates at $\mathbf{x} = \mathbf{0}$:
+# How do we test the null hypothesis of local planarity, $H_0: \sum_{j=1}^k \beta_{jj} = 0$? Rather than memorizing the curvature sum-of-squares formula out of thin air, recognize that comparing the corner mean $\bar{y} _F$ ( sample size $n_F$ ) against the independent center mean $\bar{y} _C$ ( sample size $n_C$ ) using the pure-error sample variance $s_{\mathrm{pure}}^2 = \frac{1}{n_C - 1}\sum_{m=1}^{n_C}(y_{C,m} - \bar{y} _C)^2$ is simply an ordinary **two-sample t-test**:
+#
+# $$
+# t_{\mathrm{curv}} = \frac{\bar{y}_F - \bar{y}_C}{\sqrt{s_{\mathrm{pure}}^2\left(\frac{1}{n_F} + \frac{1}{n_C}\right)}} \implies F_{\mathrm{curv}} = t_{\mathrm{curv}}^2 = \frac{(\bar{y}_F - \bar{y}_C)^2 / \left(\frac{1}{n_F} + \frac{1}{n_C}\right)}{s_{\mathrm{pure}}^2} = \frac{SS_{\mathrm{curv}}}{s_{\mathrm{pure}}^2},
+# $$
+#
+# where simplifying $(1/n_F + 1/n_C)^{-1} = n_F n_C / (n_F + n_C)$ in the numerator produces the single-degree-of-freedom curvature sum of squares:
 #
 # $$
 # SS_{\mathrm{curv}} = \frac{n_F n_C (\bar{y}_F - \bar{y}_C)^2}{n_F + n_C}, \quad s_{\mathrm{pure}}^2 = \frac{1}{n_C - 1}\sum_{m=1}^{n_C} (y_{C,m} - \bar{y}_C)^2, \quad F_{\mathrm{curv}} = \frac{SS_{\mathrm{curv}}}{s_{\mathrm{pure}}^2} \sim F_{1, n_C - 1}. \tag{6.4}
 # $$
 #
-# Notice a structural subtlety of Equation (6.3): center runs test only the *sum* $\sum_{j=1}^k \beta_{jj}$. On a symmetric saddle where $\beta_{11} = +4.0$ and $\beta_{22} = -4.0$, $\mathbb{E}[\bar{y} _F - \bar{y} _C] = 0$ even though individual directions curve strongly.
+# Keep one geometric caveat in mind whenever you read Equation (6.3): center runs measure only the **sum** $\beta_{11} + \dots + \beta_{kk}$. On an opposing saddle surface where $\beta_{11} = +5.0$ ( curving upward along factor 1 ) and $\beta_{22} = -5.0$ ( curving equally downward along factor 2 ), the upward and downward bends cancel in the corner average ( $\mathbb{E}[\bar{y} _F - \bar{y} _C] = +5.0 - 5.0 = 0$ ), fooling $F_{\mathrm{curv}}$ until axial runs are added ( Exercise 3 ).
 #
-# ### Box-Wilson Steepest Ascent and the Natural-Scale Rotation Watch-Out
+# ### Box-Wilson Steepest Ascent and Why Factor Coding Rotates the Physical Path
 #
-# When $F_{\mathrm{curv}}$ does not reject planarity and at least one linear slope $\hat{b} _j$ is large relative to its standard error $\sqrt{s_{\mathrm{pure}}^2 / n_F}$, we approximate the response locally by the fitted plane $\hat{y}(\mathbf{x}) = \hat{\beta} _0 + \hat{\mathbf{b}}^\top \mathbf{x}$. Seeking the point $\mathbf{x}$ on a coded sphere of radius $\rho > 0$ ( $\mathbf{x}^\top \mathbf{x} = \rho^2$ ) that maximizes $\hat{y}(\mathbf{x})$, we form the Lagrangian $\mathcal{L}(\mathbf{x}, \lambda) = \hat{\beta} _0 + \hat{\mathbf{b}}^\top \mathbf{x} - \lambda(\mathbf{x}^\top \mathbf{x} - \rho^2)$. Setting $\nabla_{\mathbf{x}}\mathcal{L} = \hat{\mathbf{b}} - 2\lambda \mathbf{x} = \mathbf{0}$ with $\lambda > 0$ yields the **path of steepest ascent** in coded units:
+# Suppose $F_{\mathrm{curv}}$ is small ( $p > 0.05$, consistent with a locally planar hillside ) while at least one linear slope $\hat{b} _j$ stands well above its standard error $\sqrt{s_{\mathrm{pure}}^2 / n_F}$. Fitting the first-order plane $\hat{y}(\mathbf{x}) = \hat{\beta} _0 + \hat{\mathbf{b}}^\top \mathbf{x}$ gives our local compass heading. Across all points $\mathbf{x}$ lying on a coded sphere of fixed radius $\rho > 0$ ( $\mathbf{x}^\top \mathbf{x} = \rho^2$ ), which point maximizes predicted yield $\hat{y}(\mathbf{x})$?
 #
-# $$
-# \Delta \mathbf{x} = \frac{\rho}{\lVert \hat{\mathbf{b}} \rVert_2}\hat{\mathbf{b}} \propto \hat{\mathbf{b}}, \quad \text{or normalized to reference factor } j^{\ast} = \arg\max_j \lvert \hat{b}_j \rvert: \quad \Delta x_j = s \frac{\hat{b}_j}{\lvert \hat{b}_{j^{\ast}} \rvert}, \tag{6.5}
-# $$
-#
-# where $s > 0$ is the coded step size in the dominant factor $j^{\ast}$ ( typically $s = 0.5$ to $1.0$ coded units per step ).
-#
-# Why is steepest ascent **scale-dependent**? Suppose the physical plane in natural process variables is $y(\mathbf{u}) = \gamma_0 + \sum_{j=1}^k \gamma_j (u_j - u_{j,0})$, where $\gamma_j = \partial y / \partial u_j$ has invariant physical dimensions ( e.g. $\mathrm{wt\% / min}$ or $\mathrm{wt\% / ^\circ C}$ ). Substituting $u_j - u_{j,0} = \Delta u_j x_j$ shows that the coded slope equals $b_j = \gamma_j \Delta u_j$. Stepping proportionally to $b_j$ in coded space ( $\Delta x_j = \alpha b_j = \alpha \gamma_j \Delta u_j$ ) translates into natural physical increments $\Delta u_j = \Delta u_j \Delta x_j$:
+# Forming the Lagrangian $\mathcal{L}(\mathbf{x}, \lambda) = \hat{\beta} _0 + \hat{\mathbf{b}}^\top \mathbf{x} - \lambda(\mathbf{x}^\top \mathbf{x} - \rho^2)$ and setting $\nabla_{\mathbf{x}}\mathcal{L} = \hat{\mathbf{b}} - 2\lambda\mathbf{x} = \mathbf{0}$ ( with $\lambda > 0$ for maximization; $\lambda < 0$ gives **steepest descent** when minimizing defect rate or impurity ) shows that the optimal move in coded coordinates points directly parallel to the coded slope vector $\hat{\mathbf{b}}$:
 #
 # $$
-# \Delta u_j = \Delta u_j (\alpha b_j) = \alpha \gamma_j (\Delta u_j)^2 \implies \frac{\Delta u_1}{\Delta u_2} = \frac{\gamma_1}{\gamma_2}\left(\frac{\Delta u_1}{\Delta u_2}\right)^2. \tag{6.6}
+# \Delta \mathbf{x} = \frac{\rho}{\lVert \hat{\mathbf{b}} \rVert_2}\hat{\mathbf{b}} \propto \hat{\mathbf{b}}, \quad \text{or normalized to dominant factor } j^{\ast} = \arg\max_j \lvert \hat{b}_j \rvert: \quad \Delta x_j = s \frac{\hat{b}_j}{\lvert \hat{b}_{j^{\ast}} \rvert}, \tag{6.5}
 # $$
 #
-# Equation (6.6) reveals that the physical step ratio scales with the **square** of the analyst's chosen half-ranges $(\Delta u_1 / \Delta u_2)^2$. Doubling $\Delta u_1$ while holding $\Delta u_2$ fixed multiplies $\Delta u_1 / \Delta u_2$ by four, rotating the physical search vector toward $u_1$. Choosing sensible half-ranges $\Delta u_j$ that reflect roughly comparable engineering effort or expected process sensitivity is therefore part of defining the Euclidean metric of steepest ascent.
+# where $s > 0$ is the user-chosen coded step increment in the most influential factor $j^{\ast}$ ( typically $s = 0.5$ to $1.0$ coded units per exploratory run, so $s = 1.0$ steps by one half-range $\Delta u_{j^{\ast}}$ per station ).
+#
+# Now let us unpack the single most important practical lesson in sequential RSM: **why does changing your coding half-ranges physically rotate the steepest-ascent ray?**
+#
+# Write the true physical hillside in natural engineering variables $\mathbf{u}$ as $y(\mathbf{u}) = \gamma_0 + \sum_{j=1}^k \gamma_j (u_j - u_{j,0})$, where $\gamma_j = \partial y / \partial u_j$ is the invariant physical partial derivative ( e.g. $+0.60\ \mathrm{wt\% / min}$ of residence time or $-0.40\ \mathrm{wt\% / ^\circ C}$ of jacket temperature ). Substituting $u_j - u_{j,0} = \Delta u_j x_j$ from Equation (6.1) enters $\Delta u_j$ **twice** along the journey from physical plane to physical step:
+#
+# 1. **First factor of the half-range ( coding the slope ):** Moving one coded unit $\Delta x_j = 1$ moves natural variable $u_j$ by $\Delta u_j$, so the coded slope equals $b_j = \gamma_j \Delta u_j$. A wider factorial box makes that factor's coded slope look proportionally larger.
+# 2. **Second factor of the half-range ( decoding the step ):** Equation (6.5) takes a coded step $\Delta x_j = \alpha b_j = \alpha \gamma_j \Delta u_j$. Converting that coded increment *back* into physical operating units multiplies by $\Delta u_j$ a second time, $\Delta u_j^{\mathrm{step}} = \Delta u_j \Delta x_j$:
+#
+# $$
+# \Delta u_j^{\mathrm{step}} = \Delta u_j (\alpha b_j) = \alpha \gamma_j (\Delta u_j)^2 \implies \frac{\Delta u_1^{\mathrm{step}}}{\Delta u_2^{\mathrm{step}}} = \frac{\gamma_1}{\gamma_2}\left(\frac{\Delta u_1}{\Delta u_2}\right)^2. \tag{6.6}
+# $$
+#
+# Read Equation (6.6) carefully: because $(\Delta u_1 / \Delta u_2)$ is **squared**, if two engineers study the exact same reactor hillside and Engineer B chooses a residence-time half-range $\Delta u_1$ twice as wide as Engineer A's while keeping $\Delta u_2$ identical, Engineer B's physical trajectory across the $(u_1, u_2)$ temperature-time map tilts $2^2 = 4$ times more aggressively along residence time. Mathematically, "steepest" always presupposes a distance metric: saying "move radius $\rho$ in coded space" defines a circle $\sum (u_j - u_{j,0})^2 / (\Delta u_j)^2 = \rho^2$, which is an ellipse in physical space whose axes are your chosen half-ranges $\Delta u_j$. Always choose $\Delta u_j$ so that one coded unit represents roughly comparable process latitude or engineering effort across all factors.
 #
 # ### Notation and Physical Units
 #
 # | Symbol | Meaning | Units / Domain |
 # | :--- | :--- | :--- |
-# | $u_j, u_{j,0}, \Delta u_j$ | Natural factor setting, local center, and half-range | Process units ( $\mathrm{min}$, $\mathrm{^\circ C}$, $\mathrm{kW}$ ) |
-# | $x_j$ | Local coded coordinate $(u_j - u_{j,0}) / \Delta u_j$ | Dimensionless, $[-1, +1]$ on initial cube |
-# | $n_F, n_C$ | Number of factorial corner runs and replicated center runs | Positive integers ( $n_C \ge 2$ ) |
-# | $\bar{y} _F, \bar{y} _C$ | Mean response over factorial corners and over center replicates | Response units ( $\mathrm{wt\%}$ or $\mathrm{N/cm}$ ) |
-# | $SS_{\mathrm{curv}}, s_{\mathrm{pure}}^2$ | Curvature sum of squares ( 1 df ) and center pure-error variance | Squared response units ( $\mathrm{wt\%^2}$ ) |
-# | $\gamma_j, b_j$ | Physical gradient $\partial y / \partial u_j$ and coded slope $\gamma_j \Delta u_j$ | Response per natural unit; response per coded unit |
-# | $s, \Delta \mathbf{x}, \Delta \mathbf{u}$ | Dominant-factor coded step and step vectors in coded and natural space | Coded units; natural process units |
+# | $u_j, u_{j,0}, \Delta u_j$ | Natural factor setting, local center, and coding half-range | Process units ( $\mathrm{min}$, $\mathrm{^\circ C}$, $\mathrm{bar}$ ) |
+# | $x_j$ | Local coded coordinate $(u_j - u_{j,0}) / \Delta u_j$ | Dimensionless, $[-1, +1]$ on initial factorial box |
+# | $n_F, n_C$ | Number of factorial corner runs and replicated center runs | Positive integers ( $n_C \ge 2$; typically $3$ to $5$ ) |
+# | $\bar{y} _F, \bar{y} _C$ | Sample mean over factorial corners and over center replicates | Response units ( $\mathrm{wt\%}$ or $\mathrm{N/cm}$ ) |
+# | $SS_{\mathrm{curv}}, s_{\mathrm{pure}}^2$ | Single-df curvature sum of squares and pure-error variance | Squared response units ( $\mathrm{wt\%^2}$ ) |
+# | $\gamma_j, b_j$ | Physical slope $\partial y / \partial u_j$ and coded slope $\gamma_j \Delta u_j$ | Response per natural unit; response per coded unit |
+# | $s, \Delta \mathbf{x}, \Delta \mathbf{u}^{\mathrm{step}}$ | Dominant-factor coded step and step vectors in coded/natural space | Coded units; natural process units |
 #
-# ### Worked Arithmetic Example: Curvature Test and Scale-Induced Path Rotation
+# ### Worked Arithmetic Example: Curvature F-Test and Scale-Induced Path Rotation
 #
-# Suppose a $2^2$ reactor design ( $n_F = 4$ ) near a summit records factorial average $\bar{y} _F = 80.50\ \mathrm{wt\%}$, while $n_C = 4$ center replicates give $\{84.10, 84.90, 84.30, 84.70\}\ \mathrm{wt\%}$ with mean $\bar{y} _C = 84.50\ \mathrm{wt\%}$. The pure-error sample variance on $n_C - 1 = 3$ degrees of freedom is:
+# Let us work two quick hand calculations that we will immediately assert in Python:
 #
-# - $s_{\mathrm{pure}}^2 = [(-0.4)^2 + (0.4)^2 + (-0.2)^2 + (0.2)^2] / 3 = 0.40 / 3 = 0.1333\ \mathrm{wt\%^2}$.
-# - From Equation (6.4), $SS_{\mathrm{curv}} = \frac{4 \times 4 \times (80.50 - 84.50)^2}{4 + 4} = 2.0 \times 16.0 = 32.0\ \mathrm{wt\%^2}$, giving $F_{\mathrm{curv}} = 32.0 / 0.1333 = 240.0$ ( critical $F_{0.05; 1, 3} = 10.13$ ), decisively diagnosing concave summit curvature ( $\hat{\beta} _{11} + \hat{\beta} _{22} = -4.0\ \mathrm{wt\%}$ ).
-#
-# Conversely, on a planar flank with physical slopes $\gamma_1 = +0.60\ \mathrm{wt\% / min}$ and $\gamma_2 = -0.40\ \mathrm{wt\% / ^\circ C}$:
-#
-# - Under Baseline Coding A ( $\Delta u_1 = 5\ \mathrm{min}$, $\Delta u_2 = 10\ \mathrm{^\circ C}$ ), coded slopes are $b_1 = 0.60 \times 5 = +3.0\ \mathrm{wt\%}$ and $b_2 = -0.40 \times 10 = -4.0\ \mathrm{wt\%}$. Moving $s = 1.0$ coded unit in dominant factor $x_2$ gives $\Delta x_2 = -1.0$, $\Delta x_1 = +3.0 / 4.0 = +0.75$, or physical step $(\Delta u_1, \Delta u_2) = (+3.75\ \mathrm{min}, -10.0\ \mathrm{^\circ C})$, a ratio $\Delta u_1 / \Delta u_2 = -0.375\ \mathrm{min / ^\circ C}$.
-# - Under Rescaled Coding B ( $\Delta u_1' = 10\ \mathrm{min}$, $\Delta u_2 = 10\ \mathrm{^\circ C}$ ), $b_1' = 0.60 \times 10 = +6.0\ \mathrm{wt\%}$ while $b_2' = -4.0\ \mathrm{wt\%}$. Now $x_1$ dominates: $\Delta x_1' = +1.0$, $\Delta x_2' = -4.0 / 6.0 = -2/3$, giving physical step $(\Delta u_1', \Delta u_2') = (+10.0\ \mathrm{min}, -6.667\ \mathrm{^\circ C})$, which yields a ratio $\Delta u_1' / \Delta u_2' = -1.50\ \mathrm{min / ^\circ C}$, or $4 \times (-0.375)$ as predicted by Equation (6.6).
+# 1. **Curvature F-test near a summit:** Suppose a $2^2$ reactor design ( $n_F = 4$ ) records corner average $\bar{y} _F = 80.50\ \mathrm{wt\%}$, while $n_C = 4$ independent center batches yield $\{84.10, 84.90, 84.30, 84.70\}\ \mathrm{wt\%}$ with center mean $\bar{y} _C = 84.50\ \mathrm{wt\%}$.
+#    - Pure-error variance on $n_C - 1 = 3$ df: $s_{\mathrm{pure}}^2 = [(-0.40)^2 + (0.40)^2 + (-0.20)^2 + (0.20)^2] / 3 = 0.40 / 3 = 0.1333\ \mathrm{wt\%^2}$.
+#    - Trace curvature estimate: $\bar{y} _F - \bar{y} _C = 80.50 - 84.50 = -4.00\ \mathrm{wt\%}$ ( corners sit $4\ \mathrm{wt\%}$ below the center, diagnosing a concave dome $\hat{\beta} _{11} + \hat{\beta} _{22} = -4.00\ \mathrm{wt\%}$ ).
+#    - From Equation (6.4), $SS_{\mathrm{curv}} = \frac{4 \times 4 \times (-4.00)^2}{4 + 4} = 2.0 \times 16.0 = 32.00\ \mathrm{wt\%^2}$, giving $F_{\mathrm{curv}} = 32.00 / 0.1333 = 240.0$. Since the $5\%$ critical value on $(1, 3)$ df is $F_{0.05; 1, 3} = 10.13$, planarity is rejected decisively—stop climbing and add axial points.
+# 2. **Quadratic rotation under rescaling:** On a planar hillside with invariant physical slopes $\gamma_1 = +0.60\ \mathrm{wt\% / min}$ and $\gamma_2 = -0.40\ \mathrm{wt\% / ^\circ C}$:
+#    - **Baseline Coding A** ( $\Delta u_1 = 5\ \mathrm{min}$, $\Delta u_2 = 10\ \mathrm{^\circ C}$ ): coded slopes are $b_1 = 0.60 \times 5 = +3.0\ \mathrm{wt\%}$ and $b_2 = -0.40 \times 10 = -4.0\ \mathrm{wt\%}$. Stepping $s = 1.0$ coded unit in dominant factor $x_2$ gives $\Delta x_2 = -1.0$ and $\Delta x_1 = +3.0 / 4.0 = +0.75$, which decodes to physical step $(\Delta u_1^{\mathrm{step}}, \Delta u_2^{\mathrm{step}}) = (+3.75\ \mathrm{min}, -10.0\ \mathrm{^\circ C})$ —a physical step ratio of $-0.3750\ \mathrm{min / ^\circ C}$.
+#    - **Rescaled Coding B** ( doubling $\Delta u_1' = 10\ \mathrm{min}$, keeping $\Delta u_2 = 10\ \mathrm{^\circ C}$ ): now $b_1' = 0.60 \times 10 = +6.0\ \mathrm{wt\%}$ overtakes $b_2' = -4.0\ \mathrm{wt\%}$ as the dominant factor. Stepping $s = 1.0$ coded unit gives $\Delta x_1' = +1.0$ and $\Delta x_2' = -4.0 / 6.0 = -2/3$, decoding to physical step $(+10.0\ \mathrm{min}, -6.6667\ \mathrm{^\circ C})$ —a physical ratio of $-1.5000\ \mathrm{min / ^\circ C}$, which is exactly $2^2 = 4$ times $-0.3750$ as predicted by Equation (6.6).
 
 # %% [markdown]
 # ## 3. Inside the Algorithm: From-Scratch Derivation and Numerical Watch-Outs
 #
-# We implement both the single-degree-of-freedom center-point curvature test and the dominant-factor steepest-ascent generator in pure NumPy, verifying machine-precision agreement with `fa.curvature_test`, `sq.steepest_ascent_path`, slope invariance under center-point augmentation, and our worked arithmetic identities.
+# Let us translate Equations (6.4) and (6.5) directly into transparent NumPy helpers and assert machine-precision agreement with `fa.curvature_test`, `sq.steepest_ascent_path`, factorial slope invariance under center-point augmentation, and our $4\times$ physical-path rotation identity.
 
 # %%
 from engdoe import datasets, factorial as fa, linmod, models, rsm, sequential as sq, special as sf
@@ -169,19 +205,24 @@ table(
 )
 
 # %% [markdown]
+# **Walkthrough of the scaling verification table above:** Notice how the underlying physical surface $\gamma = (+0.60\ \mathrm{wt\%/min}, -0.40\ \mathrm{wt\%/^\circ C})$ did not change at all between rows 1 and 2. Simply widening the residence-time coding half-range $\Delta u_1$ from $5\ \mathrm{min}$ to $10\ \mathrm{min}$ doubled $b_1$ from $+3.0000$ to $+6.0000\ \mathrm{wt\%}$ and flipped the physical search direction from $+0.3750\ \mathrm{min}$ per $-1\ \mathrm{^\circ C}$ to $+1.5000\ \mathrm{min}$ per $-1\ \mathrm{^\circ C}$ —a fourfold rotation in physical operating space.
+#
 # > **Numerical Watch-Outs:**
-# > 1. **Quadratic scale rotation in physical units:** As Equation (6.6) and the assertion above demonstrate, multiplying $\Delta u_1$ by $c$ rotates the natural physical step slope $\Delta u_1 / \Delta u_2$ by $c^2$, not $c$. Never switch units ( e.g. hours to minutes without adjusting $\Delta u_1$ ) and assume coded steepest ascent stays invariant.
-# > 2. **Pooled OLS residual vs. pure-error denominator:** Fitting `linmod.fit([1, X], y)` across corners plus center runs pools any active interaction or quadratic curvature into the residual mean square $s^2$, inflating the denominator and masking curvature. Always test $SS_{\mathrm{curv}}$ strictly against the pure-error variance $s_{\mathrm{pure}}^2$ of the $n_C$ replicated center runs (`fa.curvature_test`), which requires $n_C \ge 2$ ( and practically $n_C \in \{3, 4, 5\}$ so $F_{1, n_C - 1}$ has reasonable power ).
-# > 3. **Saddle cancellation in the pure-quadratic trace:** A non-significant $F_{\mathrm{curv}}$ confirms only that $\sum_{j=1}^k \beta_{jj} \approx 0$. Also inspect two-factor interaction contrasts before climbing: if a cross-product $\beta_{12}$ dominates the linear slopes $\beta_1, \beta_2$, the surface twists strongly ( a hyperbolic paraboloid ) and a straight steepest-ascent ray rapidly diverges from the ridge.
+# > 1. **Physical unit conversion vs. physical half-range change:** Does converting $u_1$ on your spreadsheet from minutes to seconds rotate the path? *No*, provided your actual experimental corners stay at the exact same physical times: converting $5\ \mathrm{min}$ to $300\ \mathrm{s}$ multiplies $\Delta u_1$ by $60$ and divides $\gamma_1 = \partial y / \partial u_1$ by $60$, leaving $b_1 = \gamma_1 \Delta u_1$ and the physical target points unchanged ( Self-Check Question 3 ). Rotation occurs whenever you widen or narrow the *physical box* $\Delta u_1$ relative to $\Delta u_2$.
+# > 2. **Never test curvature against the pooled first-order OLS residual:** If you fit `linmod.fit([1, X], y)` across all $n_F + n_C$ runs, any active interaction $\beta_{12} x_1 x_2$ or pure-quadratic shift $\bar{y} _F - \bar{y} _C$ gets dumped directly into the residual mean square $s^2$, inflating the F-test denominator and masking real curvature. Always test $SS_{\mathrm{curv}}$ strictly against the model-free pure-error variance $s_{\mathrm{pure}}^2$ of the $n_C$ genuine center replicates (`fa.curvature_test`), allocating $n_C \in \{3, 4, 5\}$ so $F_{1, n_C - 1}$ has adequate statistical power.
+# > 3. **Inspect interaction contrasts alongside the curvature F-test:** A non-significant $F_{\mathrm{curv}}$ only guarantees $\sum \beta_{jj} \approx 0$. Always check two-factor interaction contrasts $\hat{\beta} _{jl}$ in Stage 1 before launching a long climb: if $\lvert \hat{\beta} _{12} \rvert$ rivals $\lvert \hat{\beta} _1 \rvert, \lvert \hat{\beta} _2 \rvert$, the hillside twists as you walk outward and a straight ray will drift off the ridge after $3$ to $4$ steps.
 
 # %% [markdown]
 # ## 4. Library Workflow and Publication Visuals
 #
-# ### Sequential Reactor Climb and Natural-Scale Trajectory Rotation
+# ### Sequential Two-Stage Reactor Climb and Trajectory Rotation (`models.hill_process`)
 #
-# Let us execute the first-order reactor exploration on `models.hill_process`. Map natural residence time $u_1 \in [10, 70]\ \mathrm{min}$ and jacket temperature $u_2 \in [120, 180]\ \mathrm{^\circ C}$ to the simulator coordinate $\mathbf{z} = ((u_1 - 30)/10, (u_2 - 150)/10)^\top$, whose global maximum of $85.0\ \mathrm{wt\%}$ lies at $(u_1^{\ast}, u_2^{\ast}) = (53.0\ \mathrm{min}, 139.0\ \mathrm{^\circ C})$ ( i.e. $\mathbf{z} _{\mathrm{opt}} = (2.3, -1.1)$ ).
+# Let us execute the complete Box-Wilson sequential workflow on the catalytic reactor (`models.hill_process`). Natural residence time $u_1 \in [10, 70]\ \mathrm{min}$ and jacket temperature $u_2 \in [120, 180]\ \mathrm{^\circ C}$ map to global simulator coordinates $\mathbf{z} = ((u_1 - 30)/10, (u_2 - 150)/10)^\top$, whose true noise-free yield peaks at $85.0\ \mathrm{wt\%}$ at $(u_1^{\ast}, u_2^{\ast}) = (53.0\ \mathrm{min}, 139.0\ \mathrm{^\circ C})$, i.e., $\mathbf{z} _{\mathrm{opt}} = (2.3, -1.1)$.
 #
-# Starting from an initial window centered at $\mathbf{u} _0 = (15.0\ \mathrm{min}, 165.0\ \mathrm{^\circ C})$ ( $\mathbf{z} _0 = (-1.5, +1.5)$ ) with baseline half-ranges $\Delta \mathbf{u} = (5.0\ \mathrm{min}, 5.0\ \mathrm{^\circ C})$ ( $\Delta \mathbf{z} = (0.5, 0.5)$ ), we run a $2^2$ factorial plus $n_C = 4$ center replicates, test curvature, climb 8 steps along `sq.steepest_ascent_path` ( $s = 1.0$ coded unit per step ), and compare the physical trajectory against an anisotropic coding $\Delta \mathbf{u} _{\mathrm{wide}} = (10.0\ \mathrm{min}, 5.0\ \mathrm{^\circ C})$ evaluated on the exact same physical surface.
+# Starting down on the cold-conversion / hot-deactivation flank at $\mathbf{u} _0 = (15.0\ \mathrm{min}, 165.0\ \mathrm{^\circ C})$ ( $\mathbf{z} _0 = (-1.5, +1.5)$ ) with balanced physical half-ranges $\Delta \mathbf{u} = (5.0\ \mathrm{min}, 5.0\ \mathrm{^\circ C})$ ( $\Delta \mathbf{z} = (0.5, 0.5)$ ), we:
+# 1. Run an 8-batch Stage-1 experiment ( $2^2$ corners + $n_C = 4$ center replicates ), verify that $F_{\mathrm{curv}}$ passes local planarity, and extract the fitted slope vector $\hat{\mathbf{b}}$.
+# 2. Step outward along `sq.steepest_ascent_path` at $s = 1.0$ coded unit per step ( $m = 0, 1, \dots, 8$ ), comparing the physical trajectory against an anisotropic coding $\Delta \mathbf{u} _{\mathrm{wide}} = (10.0\ \mathrm{min}, 5.0\ \mathrm{^\circ C})$ on the exact same yield surface.
+# 3. Re-center a Stage-2 $2^2 + 4$ factorial around the best observed step along the climb to verify when flat slopes and strong concave curvature signal the switch to a Central Composite Design.
 
 # %%
 g0 = R(0)
@@ -245,14 +286,23 @@ Z_yield = 85.0 - 1.5 * ((U1 - 30.0) / 10.0 - 2.3) ** 2 - 2.0 * ((U2 - 150.0) / 1
     (U1 - 30.0) / 10.0 - 2.3
 ) * ((U2 - 150.0) / 10.0 + 1.1)
 
-fig, axes = figure(1, 2, width=7.6, height=3.4)
+fig, axes = figure(1, 2, width=7.8, height=3.5)
 
 ax0 = axes[0]
 cf = ax0.contourf(U1, U2, Z_yield, levels=16, cmap=JOSEY_CMAP)
 ax0.contour(U1, U2, Z_yield, levels=10, colors=COLORS["ink"], linewidths=0.45, alpha=0.45)
 corners_u = u0 + du_iso * X2
-ax0.scatter(corners_u[:, 0], corners_u[:, 1], marker="s", s=34, color=COLORS["ink"], zorder=5, label="Stage 1 2^2 box")
-ax0.plot(u_path_iso[:, 0], u_path_iso[:, 1], "o-", color=COLORS["cobalt"], lw=1.8, ms=4.5, zorder=6, label="du = (5 min, 5 C)")
+ax0.scatter(corners_u[:, 0], corners_u[:, 1], marker="s", s=34, color=COLORS["ink"], zorder=5, label=r"Stage 1 $2^2$ box")
+ax0.plot(
+    u_path_iso[:, 0],
+    u_path_iso[:, 1],
+    "o-",
+    color=COLORS["cobalt"],
+    lw=1.8,
+    ms=4.5,
+    zorder=6,
+    label=r"$\Delta\mathbf{u} = (5\ \mathrm{min}, 5\ ^{\circ}\mathrm{C})$",
+)
 ax0.plot(
     u_path_aniso[:, 0],
     u_path_aniso[:, 1],
@@ -261,35 +311,37 @@ ax0.plot(
     lw=1.6,
     ms=4.5,
     zorder=6,
-    label="du = (10 min, 5 C)",
+    label=r"$\Delta\mathbf{u} = (10\ \mathrm{min}, 5\ ^{\circ}\mathrm{C})$",
 )
 ax0.scatter([53.0], [139.0], marker="*", s=110, color=COLORS["ink"], edgecolor="white", linewidth=0.7, zorder=7, label="True peak (85 wt%)")
 panel_label(ax0, "(a)", "Physical path rotation under rescaling")
-ax0.set_xlabel("Residence time u1 [min]")
-ax0.set_ylabel("Jacket temperature u2 [deg C]")
-ax0.legend(loc="lower left", fontsize=7.3)
+ax0.set_xlabel(r"Residence time $u_1$ (min)")
+ax0.set_ylabel(r"Jacket temperature $u_2$ ($^{\circ}\mathrm{C}$)")
+ax0.legend(loc="lower left", fontsize=7.0, frameon=True, facecolor="white", framealpha=0.92, edgecolor="#cccccc")
 cbar = fig.colorbar(cf, ax=ax0, shrink=0.88, pad=0.025)
-cbar.set_label("True reactor yield [wt%]")
+cbar.set_label("True reactor yield (wt%)")
 
 ax1 = axes[1]
 steps_m = np.arange(len(u_path_iso))
 ax1.plot(steps_m, y_true_iso, "-", color=COLORS["cobalt"], lw=1.8, label="Noise-free yield along path")
 ax1.plot(steps_m, y_obs_iso, "o--", color=COLORS["crimson"], lw=1.3, ms=5, label="Observed single-run yield")
-ax1.axvline(best_step, ls=":", color=COLORS["plum"], lw=1.3, label=f"Deploy Stage 2 (m = {best_step})")
+ax1.axvline(best_step, ls=":", color=COLORS["plum"], lw=1.3, label=f"Deploy Stage 2 ($m = {best_step}$)")
 ax1.axhline(85.0, ls="-.", color=COLORS["muted"], lw=1.0, label="Global maximum (85 wt%)")
 panel_label(ax1, "(b)", "Yield along steepest ascent")
-ax1.set_xlabel("Ascent step index m [-]")
-ax1.set_ylabel("Reactor yield [wt%]")
+ax1.set_xlabel(r"Ascent step index $m$")
+ax1.set_ylabel("Reactor yield (wt%)")
 ax1.set_xticks(steps_m)
 ax1.set_ylim(38.0, 88.5)
-ax1.legend(loc="lower right", fontsize=7.5)
+ax1.legend(loc="lower right", fontsize=7.3, frameon=True, facecolor="white", framealpha=0.92, edgecolor="#cccccc")
 
 show_figure(fig, "ch06_steepest_ascent_and_scaling")
 
 # %% [markdown]
+# **Walkthrough of the Stage-1 climb output above:** At the initial operating center $(15.0\ \mathrm{min}, 165.0\ \mathrm{^\circ C})$, reactor yield sits at a dismal $41.92\ \mathrm{wt\%}$. Stage 1 estimates strong, nearly equal-magnitude coded slopes $\hat{\mathbf{b}} = (+6.58, -6.57)\ \mathrm{wt\%}$ ( calling for longer residence time and cooler jacket temperature ) while center-point curvature remains non-significant at $\alpha = 0.05$ ( $F = 6.32, p = 0.087$ ). Stepping $+5.00\ \mathrm{min}$ and $-4.99\ \mathrm{^\circ C}$ per station lifts true yield rapidly from $41.92\ \mathrm{wt\%}$ ( $m = 0$ ) to $72.60\ \mathrm{wt\%}$ ( $m = 3$ ) and $83.98\ \mathrm{wt\%}$ at $m = 6$ ( $45.00\ \mathrm{min}, 135.05\ \mathrm{^\circ C}$ ), where observed yield also peaks at $83.48\ \mathrm{wt\%}$ before dipping to $82.43\ \mathrm{wt\%}$ at $m = 7$. Re-centering Stage 2 at $m = 6$ shrinks the linear slopes by roughly fivefold while $F_{\mathrm{curv}}$ surges from $6.32$ to $78.43\ ( p = 0.0030 )$, providing an unmistakable statistical signal to halt first-order climbing and augment into a second-order CCD.
+#
 # ### Noisy Stopping-Rule Trade-Offs and Three-Station Curvature Diagnostics
 #
-# In industrial operation, `sq.climb` stops after the first observed decrease ( $y_m < y_{m-1}$ for $m \ge 2$ ). When step size $s$ is tiny, single-step deterministic gain $\Delta \mu$ falls below $\sqrt{2}\sigma$ and random measurement dips halt the climb prematurely; when $s$ is overly aggressive, the trajectory vaults past the ridge. Requiring **two consecutive decreases** ( $y_m < y_{m-1} < y_{m-2}$ ) filters isolated negative noise spikes at the cost of one extra exploratory run. Below we benchmark both stopping rules across 250 Monte Carlo climbs per step size $s \in \{0.25, 0.50, 0.75, 1.00, 1.50, 2.00\}$, and juxtapose the center-point curvature test across three experimental stations: the 19-run coating screen (`screening_2k7_3.csv`), Reactor Stage 1 ( planar flank ), and Reactor Stage 2 ( curved summit ).
+# In sequential plant operation, you do not execute all 8 climb stations blindly; `sq.climb` evaluates stations one batch at a time and stops as soon as an observed batch drops below the previous batch ( $y_m < y_{m-1}$ for $m \ge 2$ ). When step size $s$ is tiny, the deterministic gain $\Delta\mu_m$ between adjacent steps is smaller than the noise difference standard deviation $\sqrt{2}\sigma$, so a random negative measurement fluctuation halts the climb prematurely far down the slope. Requiring **two consecutive decreases** ( $y_m < y_{m-1} < y_{m-2}$ ) filters out isolated single-batch dips at the cost of one extra confirmation run. Below we compare both stopping rules across 250 Monte Carlo climbs per step size $s \in \{0.25, 0.50, 0.75, 1.00, 1.50, 2.00\}$ along the fixed Stage-1 reference direction $\hat{\mathbf{b}} _{\mathrm{ref}}$, and plot center-point curvature residuals across all three experimental stations: the 19-run coating screen (`screening_2k7_3.csv`), Reactor Stage 1, and Reactor Stage 2.
 
 # %%
 def climb_two_decreases(objective, coef, step: float, max_steps: int, rng) -> dict:
@@ -341,7 +393,7 @@ yc_coat = scr[scr.run > 16]["adhesion"].to_numpy(dtype=float)
 cv_coat = fa.curvature_test(scr[scr.run <= 16][list("ABCDEFG")].to_numpy(float), yf_coat, yc_coat)
 assert cv_coat["F"] < 1.0 and cv_coat["p"] > 0.50
 
-fig, axes = figure(1, 2, width=7.6, height=3.4)
+fig, axes = figure(1, 2, width=7.8, height=3.5)
 
 ax0 = axes[0]
 s_arr = np.array(step_grid)
@@ -353,10 +405,10 @@ ax0.plot(s_arr, m1_arr, "o-", color=COLORS["crimson"], label="Stop after 1 decre
 ax0.plot(s_arr, m2_arr, "s-", color=COLORS["cobalt"], label="Stop after 2 decreases")
 ax0.axhline(85.0, ls="--", color=COLORS["muted"], lw=1.1, label="True summit (85 wt%)")
 panel_label(ax0, "(a)", "Step size & stopping-rule performance")
-ax0.set_xlabel("Step size s [coded units]")
-ax0.set_ylabel("True yield at stopped point [wt%]")
+ax0.set_xlabel(r"Step size $s$ (coded units)")
+ax0.set_ylabel("True yield at stopped point (wt%)")
 ax0.set_ylim(66.0, 87.5)
-ax0.legend(loc="lower right", fontsize=7.6)
+ax0.legend(loc="lower right", fontsize=7.4, frameon=True, facecolor="white", framealpha=0.92, edgecolor="#cccccc")
 
 ax1 = axes[1]
 stations = [
@@ -364,13 +416,13 @@ stations = [
     ("Reactor\nStage 1", yc_1 - yf_1.mean(), cv_1["p"], COLORS["cobalt"]),
     ("Reactor\nStage 2", yc_2 - yf_2.mean(), cv_2["p"], COLORS["crimson"]),
 ]
-ax1.axhline(0.0, ls="--", color=COLORS["muted"], lw=1.1, label="Planar null (y_C - y_F_bar = 0)")
+ax1.axhline(0.0, ls="--", color=COLORS["muted"], lw=1.1, label=r"Planar null ($\bar{y}_C - \bar{y}_F = 0$)")
 for idx, (st_name, diffs, pv, col) in enumerate(stations):
     jitter = np.linspace(-0.10, 0.10, len(diffs))
     ax1.scatter(np.full(len(diffs), idx) + jitter, diffs, color=col, s=34, zorder=4)
     ax1.plot([idx - 0.22, idx + 0.22], [diffs.mean(), diffs.mean()], "-", color=COLORS["ink"], lw=2.0, zorder=5)
     ax1.annotate(
-        f"p = {pv:.3f}" if pv >= 0.001 else f"p = {pv:.1e}",
+        f"$p = {pv:.3f}$" if pv >= 0.001 else f"$p = {pv:.1e}$",
         xy=(idx, float(diffs.max())),
         xytext=(0, 6),
         textcoords="offset points",
@@ -382,25 +434,32 @@ ax1.set_xticks([0, 1, 2])
 ax1.set_xticklabels([s[0] for s in stations])
 ax1.minorticks_off()
 ax1.set_xlim(-0.55, 2.55)
-ax1.set_ylim(-2.8, 6.2)
-ax1.set_xlabel("Experimental campaign stage [-]")
-ax1.set_ylabel("Center shift y_C - mean(y_F) [N/cm or wt%]")
-ax1.legend(loc="lower left", fontsize=7.6)
+ax1.set_ylim(-2.8, 6.4)
+ax1.set_xlabel("Experimental campaign stage")
+ax1.set_ylabel(r"Center shift $y_{C,m} - \bar{y}_F$ (N/cm or wt%)")
+ax1.legend(loc="lower left", fontsize=7.3, frameon=True, facecolor="white", framealpha=0.92, edgecolor="#cccccc")
 panel_label(ax1, "(b)", "Center-point curvature emergence")
 
 show_figure(fig, "ch06_stopping_and_curvature")
 
 # %% [markdown]
+# ### Candid Walkthrough of the Step-Size Comparison Table Above
+#
+# Inspect the six rows of the step-size table carefully—both what they teach about small steps and why the bottom row (`s = 2.00`) requires careful engineering scrutiny:
+#
+# - **Why `s = 0.25` stalls under the 1-decrease rule (`76.40 wt%` vs. `83.00 wt%`):** At $s = 0.25$ coded units ( only $1.25\ \mathrm{min}$ and $-1.25\ \mathrm{^\circ C}$ per batch ), reaching the ridge takes roughly $24$ tiny steps. As the slope flattens past $75\ \mathrm{wt\%}$, each step gains less than $1.0\ \mathrm{wt\%}$, whereas the difference of two noisy runs has standard deviation $\sqrt{2}\sigma = \sqrt{2}(0.8) = 1.13\ \mathrm{wt\%}$. A single unlucky fluctuation triggers `y[m] < y[m-1]` early at `76.40 wt%`. Requiring two consecutive decreases filters out isolated noise spikes and lifts mean yield by $+6.60\ \mathrm{wt\%}$ to `83.00 wt%` ( spending `22.88` runs vs. `17.17` ).
+# - **Why did `s = 2.00` score `83.97 wt%` in `5.00` runs here—and why shouldn't you blindly leap `s = 2.00` in plant trials?** Notice that in this simulation, all 250 trials climbed along the *fixed* Stage-1 reference slope vector `b_ref = (+6.58, -6.57)`, which happened to aim almost straight across the `(45.0 min, 135.05 °C)` ridge crest—so taking $3$ double-sized steps of $s = 2.00$ landed step $m = 3$ right on top of the exact same `(45.0 min, 135.05 °C)` coordinate as step $m = 6$ of the $s = 1.00$ path. In real plant campaigns where the initial $2^2$ gradient $\hat{\mathbf{b}}$ is itself estimated with random measurement noise from a remote, twisted flank ( which you will simulate across 150 independent noisy $2^2$ startups in *Exercise 2* ), angular uncertainty in $\hat{\mathbf{b}}$ combined with coarse $s = 2.00$ leaps vaults right over narrow ridges and lowers mean achieved yield below $s = 1.00$ while risking unsafe process excursions. In practice, *moderate coded steps* of $s = 0.75$ to $1.00$ (`83.70`–`83.80 wt%` in `8`–`11` runs) hit the sweet spot between noise immunity, run economy, and plant safety.
+#
 # ### How to Read Figures 1 and 2
 #
 # - **Figure 1a (`ch06_steepest_ascent_and_scaling`, left, Tier 2 synthetic response-surface climb):**
-#   Filled contours display the noise-free `models.hill_process` yield surface in natural operating coordinates $(u_1\ [\mathrm{min}], u_2\ [\mathrm{^\circ C}])$. From the initial $2^2$ box at $(15\ \mathrm{min}, 165\ \mathrm{^\circ C})$, the cobalt circle trajectory ( equal natural half-ranges $\Delta u_1 = 5\ \mathrm{min}, \Delta u_2 = 5\ \mathrm{^\circ C}$ ) climbs directly across the contours to within $0.4\ \mathrm{wt\%}$ of the $85.0\ \mathrm{wt\%}$ global maximum star. Doubling only the residence-time coding half-range to $\Delta u_1 = 10\ \mathrm{min}$ ( carmine dashed triangles ) rotates the physical path sharply eastward by Equation (6.6), missing the summit south of the ridge.
+#   Filled contours display the noise-free `models.hill_process` yield surface in natural operating coordinates $(u_1\text{ in }\mathrm{min}, u_2\text{ in }\mathrm{^\circ C})$. From the initial $2^2$ box centered at $(15.0\ \mathrm{min}, 165.0\ \mathrm{^\circ C})$, the cobalt circle trajectory ( balanced half-ranges $\Delta u_1 = 5\ \mathrm{min}, \Delta u_2 = 5\ \mathrm{^\circ C}$ ) climbs orthogonally across the local contours to within $1.0\ \mathrm{wt\%}$ of the $85.0\ \mathrm{wt\%}$ global maximum star. Doubling only the residence-time coding half-range to $\Delta u_1 = 10\ \mathrm{min}$ ( carmine dashed triangles ) rotates the physical path eastward by Equation (6.6), passing south of the summit crest.
 # - **Figure 1b (`ch06_steepest_ascent_and_scaling`, right):**
-#   Along the baseline trajectory, the true response rises monotonically from $41.4\ \mathrm{wt\%}$ at $m = 0$ to $84.0\ \mathrm{wt\%}$ at $m = 6$ before descending on the far flank. The noisy single-run observations peak at $m = 6$ ( vertical plum dotted line ), marking the center for Stage 2.
+#   Along the baseline trajectory, the true response rises monotonically from $41.9\ \mathrm{wt\%}$ ( $41.92\ \mathrm{wt\%}$ ) at $m = 0$ to $84.0\ \mathrm{wt\%}$ ( $83.98\ \mathrm{wt\%}$ ) at $m = 6$ before descending on the far flank. The noisy single-run observations peak at $m = 6$ ( vertical plum dotted line at $83.48\ \mathrm{wt\%}$ ), marking the center for Stage 2.
 # - **Figure 2a (`ch06_stopping_and_curvature`, left, Monte Carlo stopping study):**
-#   Shaded bands indicate $\pm 1\ \mathrm{SD}$ around mean achieved true yield across 250 noisy climbs. At small step $s = 0.25$, stopping after a single decrease ( crimson ) stalls near $76.5\ \mathrm{wt\%}$ with wide scatter because random noise dips trigger early termination; requiring two consecutive decreases ( cobalt ) lifts mean achieved yield above $82.5\ \mathrm{wt\%}$ across $s \in [0.25, 1.0]$.
-# - **Figure 2b (`ch06_stopping_and_curvature`, right, curvature diagnostics):**
-#   Individual center replicates minus the factorial mean ( $y_{C,m} - \bar{y} _F$ ) do not reject planarity at $\alpha = 0.05$ for either the coating screen (`screening_2k7_3.csv`, $p = 0.662$ ) or Reactor Stage 1 ( $p = 0.087$ ), permitting a first-order ascent. At Reactor Stage 2 near the summit, all four center runs jump $+3.2$ to $+4.5\ \mathrm{wt\%}$ above the corner average ( $p < 0.005$ ), confirming concave summit curvature ( $\sum \beta_{jj} < 0$ ) and triggering axial augmentation into a Central Composite Design ( Chapter 07 ).
+#   Shaded bands indicate $\pm 1\ \mathrm{SD}$ around mean achieved true yield across 250 noisy climbs along `b_ref`. At small step $s = 0.25$, stopping after a single decrease ( crimson ) stalls at $76.4\ \mathrm{wt\%}$ with wide scatter; requiring two consecutive decreases ( cobalt ) holds mean achieved yield at or above $83.0\ \mathrm{wt\%}$ across the entire $s \in [0.25, 2.00]$ range.
+# - **Figure 2b (`ch06_stopping_and_curvature`, right, three-station curvature diagnostics):**
+#   Individual center replicates minus the factorial corner mean ( $y_{C,m} - \bar{y} _F$ ) remain consistent with the planar null ( $\bar{y} _C - \bar{y} _F = 0$ ) at $\alpha = 0.05$ for both the coating screen (`screening_2k7_3.csv`, $p = 0.658$ ) and Reactor Stage 1 ( $p = 0.087$ ), green-lighting a first-order ascent. At Reactor Stage 2 near the summit, all four center runs jump $+3.2$ to $+4.5\ \mathrm{wt\%}$ above the corner average ( $p = 0.003$ ), diagnosing strong concave summit curvature ( $\sum \beta_{jj} < 0$ ) and triggering axial augmentation into a Central Composite Design ( Chapter 07 ).
 
 # %% [markdown]
 # ## 5. Engineering Interpretation, Failure Modes, Summary, and Self-Check
@@ -409,35 +468,37 @@ show_figure(fig, "ch06_stopping_and_curvature")
 #
 # | Failure Mode | Physical Cause | Diagnostic Check | Corrective Action |
 # | :--- | :--- | :--- | :--- |
-# | **Premature climb termination** | Step size $s$ produces single-step gain smaller than $\sqrt{2}\sigma$, so noise triggers `y[m] < y[m-1]` early | Compare expected gain $\lVert \hat{\mathbf{b}} \rVert \Delta x$ against $s_{\mathrm{pure}}$ from center runs | Use $s \approx 0.75$ to $1.0$ coded units, replicate path points, or require two consecutive decreases |
-# | **Skewed physical climb direction** | Arbitrary coding ranges ( e.g. wide $\Delta u_1$, narrow $\Delta u_2$ ) weight physical movement by $(\Delta u_j)^2$ | Inspect natural step vector $\Delta \mathbf{u}$ before running plant trials | Choose half-ranges $\Delta u_j$ commensurate with physical sensitivity and process operating margins |
-# | **Twisted ridge missed by straight ray** | Large interaction $\hat{\beta} _{12}$ rotates the true gradient $\nabla y(\mathbf{x}) = \mathbf{b} + 2\mathbf{B}\mathbf{x}$ away from $\hat{\mathbf{b}}$ as $\lVert \mathbf{x} \rVert$ grows | Test 2FI contrasts in Stage 1 before climbing | Take only $3$ to $5$ steps before running a new local factorial to re-orient the gradient |
-# | **Pseudo-replicated center runs** | Operator takes 4 aliquots from a single center batch instead of resetting the reactor 4 independent times | $s_{\mathrm{pure}}^2$ appears unrealistically tiny; $F_{\mathrm{curv}}$ rejects everywhere | Interperse genuine reset center runs randomly throughout the factorial run schedule |
+# | **Premature climb termination** | Small step $s$ gives deterministic step gain $\Delta\mu < \sqrt{2}\sigma$, so noise triggers `y[m] < y[m-1]` early | Compare expected gain $\lVert \hat{\mathbf{b}} \rVert \Delta x$ against $s_{\mathrm{pure}}$ from center runs | Use $s \approx 0.75$ to $1.0$ coded units, replicate path points ( Exercise 1 ), or require two consecutive decreases |
+# | **Skewed physical climb direction** | Disproportionate coding ranges ( wide $\Delta u_1$, narrow $\Delta u_2$ ) weight physical steps by $(\Delta u_j)^2$ | Inspect natural step vector $\Delta \mathbf{u}^{\mathrm{step}}$ before executing plant batches | Choose half-ranges $\Delta u_j$ commensurate with physical sensitivity and safe operating margins |
+# | **Twisted ridge missed by straight ray** | Large interaction $\hat{\beta} _{12}$ rotates true gradient $\nabla y(\mathbf{x}) = \mathbf{b} + 2\mathbf{B}\mathbf{x}$ away from $\hat{\mathbf{b}}$ as $\lVert \mathbf{x} \rVert$ grows | Audit two-factor interaction contrasts in Stage 1 before climbing | Take $4$ to $6$ steps, stop at the local crest, and run a re-centered factorial to re-orient or augment |
+# | **Pseudo-replicated center runs** | Operator draws 4 lab aliquots from a single center batch instead of resetting the reactor 4 independent times | $s_{\mathrm{pure}}^2$ appears unrealistically tiny; $F_{\mathrm{curv}}$ flags false alarms everywhere | Intersperse genuine reset center runs across the beginning, middle, and end of the factorial schedule |
 #
 # ### Key Takeaways
 #
-# - Appending $n_C$ center runs at $\mathbf{x} = \mathbf{0}$ preserves all orthogonal $2^k$ main-effect and interaction estimates while supplying $n_C - 1$ pure-error degrees of freedom and a 1-df test for $\sum_{j=1}^k \beta_{jj}$ via $SS_{\mathrm{curv}}$.
-# - Box-Wilson steepest ascent steps proportionally to coded slopes $\hat{\mathbf{b}}$, which corresponds to $\Delta u_j \propto \gamma_j (\Delta u_j)^2$ in physical units—making natural half-range selection an explicit metric choice.
-# - Steepest ascent is a coarse transit tool, not a precision optimizer: once a re-centered factorial exhibits flat slopes and significant $F_{\mathrm{curv}}$, stop climbing and augment with axial runs ( Chapter 07 ).
+# - Appending $n_C$ center runs at $\mathbf{x} = \mathbf{0}$ leaves all orthogonal $2^k$ main-effect and interaction estimates completely invariant while providing $n_C - 1$ pure-error degrees of freedom and a 1-df two-sample test for $\sum_{j=1}^k \beta_{jj}$ via $SS_{\mathrm{curv}} = n_F n_C (\bar{y} _F - \bar{y} _C)^2 / (n_F + n_C)$.
+# - Box-Wilson steepest ascent steps proportionally to coded slopes $\hat{\mathbf{b}}$, translating into physical increments $\Delta u_j^{\mathrm{step}} \propto \gamma_j (\Delta u_j)^2$ —making factor coding half-ranges an explicit metric decision.
+# - Steepest ascent is a fast transit compass, not a precision summit locator: once a re-centered factorial exhibits diminished slopes and significant $F_{\mathrm{curv}}$, stop climbing and append axial star runs ( Chapter 07 ).
 #
 # ### Self-Check Questions
 #
 # <details>
-# <summary><strong>Self-Check Question 1: Why must the four center runs in a 2^2 + 4 design be interspersed randomly among the corner runs rather than executed back-to-back at the end?</strong></summary>
+# <summary><strong>Self-Check Question 1: Why must the four center runs in a 2^2 + 4 design be interspersed across the corner run schedule rather than executed back-to-back at the end?</strong></summary>
 #
-# Executing four center runs back-to-back without resetting temperature, pressure, and feed flow measures only short-term analytical or sensor repeatability, underestimating true run-to-run process variance $\sigma^2$. Because $s_{\mathrm{pure}}^2$ sits in the denominator of $F_{\mathrm{curv}} = SS_{\mathrm{curv}} / s_{\mathrm{pure}}^2$, an artificially small denominator causes false-positive curvature alarms and hides chronological drift across the run sequence.
+# Executing four center runs back-to-back without resetting reactor temperature, feed flow, and pressure measures only short-term analytical repeatability rather than genuine batch-to-batch setup variance $\sigma^2$. Because $s_{\mathrm{pure}}^2$ sits in the denominator of $F_{\mathrm{curv}} = SS_{\mathrm{curv}} / s_{\mathrm{pure}}^2$, underestimating $s_{\mathrm{pure}}^2$ produces false-positive curvature alarms; spacing center runs across the beginning, middle, and end of the shift also exposes chronological catalyst or sensor drift.
 # </details>
-#
+
+# %% [markdown]
 # <details>
-# <summary><strong>Self-Check Question 2: Suppose a 2^3 + 4 center design yields y_F_bar = 62.1 and y_C_bar = 62.0 (F_curv = 0.04), yet one two-factor interaction estimate b_12 = +6.5 is five times larger than any main effect. Is the surface planar?</strong></summary>
+# <summary><strong>Self-Check Question 2: Suppose a 2^3 + 4 center design yields corner mean 62.1 and center mean 62.0 (F_curv = 0.04), yet one two-factor interaction estimate b_12 = +6.5 is five times larger than any main effect. Is the surface planar?</strong></summary>
 #
-# No. Center runs detect only the sum of pure-quadratic terms $\beta_{11} + \beta_{22} + \beta_{33}$. A pure bilinear saddle $y = \beta_0 + \beta_{12}x_1 x_2$ has $\beta_{jj} = 0$ everywhere, so $\mathbb{E}[\bar{y} _F - \bar{y} _C] = 0$, yet curves sharply along the diagonals $x_1 = \pm x_2$. With negligible main effects and huge $\hat{\beta} _{12}$, steepest ascent from $\mathbf{0}$ has near-zero gradient; one must move along the rising interaction diagonal or fit a second-order surface.
+# No. Center runs detect only the sum of pure-quadratic curvatures $\beta_{11} + \beta_{22} + \beta_{33}$. A pure bilinear saddle $y = \beta_0 + \beta_{12}x_1 x_2$ has $\beta_{jj} = 0$ everywhere, so $\mathbb{E}[\bar{y} _F - \bar{y} _C] = 0$, yet twists strongly along the diagonals $x_1 = \pm x_2$. When main effects are tiny and $\hat{\beta} _{12}$ dominates, the linear gradient at $\mathbf{0}$ vanishes; the engineer must explore along the rising interaction diagonal ( $x_1$ and $x_2$ having the same sign when $\hat{\beta} _{12} > 0$ ) or fit a full second-order model.
 # </details>
-#
+
+# %% [markdown]
 # <details>
 # <summary><strong>Self-Check Question 3: If an engineer converts residence-time units from minutes to seconds without changing the physical experimental corners, does the physical steepest-ascent path rotate?</strong></summary>
 #
-# No, *provided the physical corners remain unchanged*. Converting $5\ \mathrm{min}$ to $300\ \mathrm{s}$ multiplies $\Delta u_1$ by $60$ and divides $\gamma_1 = \partial y / \partial u_1$ by $60$, leaving the coded slope $b_1 = \gamma_1 \Delta u_1$ and coded step $\Delta x_1$ unchanged, while $\Delta u_1 = 300 \Delta x_1\ \mathrm{s} = 5 \Delta x_1\ \mathrm{min}$ lands at the exact same physical time. Rotation occurs when the engineer changes the *physical half-range* $\Delta u_1$ relative to $\Delta u_2$.
+# No, provided the physical corner setpoints remain unchanged. Converting $\Delta u_1 = 5\ \mathrm{min}$ to $300\ \mathrm{s}$ multiplies $\Delta u_1$ by $60$ while dividing the physical derivative $\gamma_1 = \partial y / \partial u_1$ by $60$, leaving the coded slope $b_1 = \gamma_1 \Delta u_1$ and coded step $\Delta x_1$ identical, while $\Delta u_1^{\mathrm{step}} = 300 \Delta x_1\ \mathrm{s} = 5 \Delta x_1\ \mathrm{min}$ lands on the exact same physical clock time. Path rotation occurs only when you change the physical half-range $\Delta u_1$ relative to $\Delta u_2$.
 # </details>
 
 # %% [markdown]
@@ -445,9 +506,9 @@ show_figure(fig, "ch06_stopping_and_curvature")
 #
 # 1. **[Verify]** Implement `steepest_ascent_mine(coef, step, n_steps)` from Equation (6.5) and assert exact agreement with `sq.steepest_ascent_path` on $\hat{\mathbf{b}} = (2.4, -1.6, 0.8)^\top$. Next, simulate 200 noisy climbs on `models.hill_process` from $\mathbf{z} _0 = (-1.5, +1.5)$ with half-width $0.5$ at step $s = 0.5$ coded units comparing $r \in \{1, 2, 3\}$ replicate runs averaged at each path step under the single-decrease stopping rule; assert that $r = 2$ raises mean achieved true yield by at least $0.5\ \mathrm{wt\%}$ and reduces trial-to-trial yield SD by more than $30\%$ relative to $r = 1$ while quantifying total run cost.
 # 2. **[Diagnose]** Start far down the flank of `models.hill_process` at $\mathbf{z} _0 = (-2.5, +2.5)$ ( half-width $0.5$ ) and run 150 simulated experiments ( re-estimating the initial $2^2$ slopes under noise each trial ) for step sizes $s \in \{0.25, 0.50, 1.00, 2.00\}$ coded units using `sq.climb` (`max_steps=30`). Assert that $s = 1.00$ achieves higher mean final true yield than both $s = 0.25$ ( premature noise stopping ) and $s = 2.00$ ( coarse discretization overshoot ), and explain the bias-variance trade-off.
-# 3. **[Extend]** Demonstrate silent center-point failure on a symmetric saddle: evaluate `models.viscosity_surface` ( which has pure-quadratic curvatures $\beta_{11} = -6$, $\beta_{22} = +4$, $\beta_{33} = -2$, sum $-4$, vs a balanced saddle $y_{\mathrm{bal}}(\mathbf{x}) = 100 + 4x_1 - 3x_2 + 5x_1^2 - 5x_2^2 + \varepsilon$ with $\sigma = 0.8$ ) on a $2^2 + 5$ center-point design across 200 Monte Carlo trials. Assert that on $y_{\mathrm{bal}}$ the empirical rejection rate of `fa.curvature_test` at $\alpha = 0.05$ stays below $0.09$ despite strong $\pm 5$ quadratic curvature, whereas adding 4 axial runs at $\alpha = \sqrt{2}$ detects $\beta_{11}$ and $\beta_{22}$ with power exceeding $0.99$.
+# 3. **[Extend]** Demonstrate silent center-point failure on a symmetric saddle: evaluate a balanced saddle $y_{\mathrm{bal}}(\mathbf{x}) = 100 + 4x_1 - 3x_2 + 5x_1^2 - 5x_2^2 + \varepsilon$ with $\sigma = 0.8$ ( comparing against `models.viscosity_surface`, whose pure-quadratic trace is $-6 + 4 - 2 = -4 \neq 0$ ) on a $2^2 + 5$ center-point design across 200 Monte Carlo trials. Assert that on $y_{\mathrm{bal}}$ the empirical rejection rate of `fa.curvature_test` at $\alpha = 0.05$ stays below $0.09$ despite strong $\pm 5$ quadratic curvature, whereas adding 4 axial runs at $\alpha = \sqrt{2}$ detects $\beta_{11}$ and $\beta_{22}$ with power exceeding $0.99$.
 #
-# Full derivations, verification asserts, and diagnostic plots appear in the [Worked Solutions](../solutions/06_solutions.ipynb).
+# Complete step-by-step derivations, annotated verification code, and result walkthroughs appear in the [Worked Solutions](../solutions/06_solutions.ipynb).
 #
 # ### References
 #

@@ -82,6 +82,23 @@ from engdoe import analysis, factorial as fa, linmod, models, special as sf
 # q_i^{\text{HN}} = \Phi^{-1}\left(\frac{1}{2} + \frac{i - 0.5}{2m}\right), \qquad q_i^{\text{N}} = \Phi^{-1}\left(\frac{i - 0.5}{m}\right), \qquad i = 1, \dots, m \tag{2.2}
 # $$
 #
+# Why does the half-normal quantile formula $q_i^{\text{HN}}$ in equation (2.2) take
+# $\frac{1}{2} + \frac{i - 0.5}{2m}$ as its argument instead of $\frac{i - 0.5}{m}$? Taking the
+# absolute value $\lvert Z \rvert$ of a standard normal variable $Z \sim \mathcal{N}(0, 1)$
+# **folds the negative left half of the Gaussian bell curve across zero onto the positive right
+# half**, doubling the probability density for every $q \ge 0$. An inequality
+# $\lvert Z \rvert \le q$ is equivalent to the two-sided event $-q \le Z \le +q$, which carries
+# standard normal probability $\Phi(q) - [1 - \Phi(q)] = 2\Phi(q) - 1$. When we sort $m$
+# absolute contrasts from smallest to largest, the $i$th order statistic $\lvert c \rvert _{(i)}$
+# sits at cumulative probability $(i - 0.5) / m$ of this folded distribution; equating
+# $2\Phi(q_i^{\text{HN}}) - 1 = (i - 0.5) / m$ and solving for $q_i^{\text{HN}}$ yields
+# $\Phi(q_i^{\text{HN}}) = \frac{1}{2} + \frac{i - 0.5}{2m}$ directly. Because every inactive
+# contrast ( $\tau_j = 0$ ) is simply a scaled half-normal draw
+# $\lvert c_j \rvert = \sigma_{\text{eff}}\lvert Z_j \rvert$, its ordered magnitudes satisfy
+# $\mathbb{E}[\lvert c \rvert _{(i)}] \approx \sigma_{\text{eff}} q_i^{\text{HN}}$ and align on a
+# **straight origin ray** through $(0, 0)$ with slope $\sigma_{\text{eff}}$, whereas
+# genuinely active process effects jump far above that linear noise floor.
+#
 # ### Consistency of $1.5 \operatorname{median}\lvert c_j\rvert$ and Lenth's Pseudo Standard Error
 #
 # If all $m$ contrasts are inert ( $c_j = \sigma_{\text{eff}} Z_j$ with $Z_j \sim \mathcal{N}(0, 1)$ ),
@@ -112,15 +129,43 @@ from engdoe import analysis, factorial as fa, linmod, models, special as sf
 # d = \frac{m}{3}, \qquad \mathrm{ME} = t_{1 - \alpha/2, d} \mathrm{PSE}, \qquad \mathrm{SME} = t_{\gamma, d} \mathrm{PSE}, \qquad \gamma = \frac{1 + (1 - \alpha)^{1/m}}{2} \tag{2.4}
 # $$
 #
+# Where does the Šidák quantile $\gamma$ in equation (2.4) come from? Derive it in two steps:
+#
+# 1. Suppose all $m$ orthogonal contrasts are inert and approximately independent. Requiring
+#    **simultaneous familywise coverage** so all $m$ null contrasts stay inside $[-\mathrm{SME}, +\mathrm{SME}]$
+#    with familywise confidence $1 - \alpha$ sets
+#    $\prod_{j=1}^{m} P(\lvert c_j \rvert \le \mathrm{SME}) = 1 - \alpha$, so each individual
+#    two-sided test must achieve coverage $P(\lvert c_j \rvert \le \mathrm{SME}) = (1 - \alpha)^{1/m}$.
+# 2. Because a symmetric Student $t_d$ cutoff $\pm t_{\gamma, d}$ leaves tail area $1 - \gamma$
+#    on each side, its two-sided coverage equals $1 - 2(1 - \gamma) = 2\gamma - 1$; setting
+#    $2\gamma - 1 = (1 - \alpha)^{1/m}$ yields $\gamma = [1 + (1 - \alpha)^{1/m}] / 2$.
+#
+# In practice, $\mathrm{ME}$ answers *"Would this single contrast stand out at level $\alpha$ if
+# I had chosen to test it alone beforehand?"*, whereas $\mathrm{SME}$ answers *"Is this contrast
+# too large to be the biggest random noise spike among $m$ simultaneous guesses?"*.
+#
 # ### Box–Meyer Bayesian Active-Effect Posteriors
 #
 # Box and Meyer (1986) replaced hard threshold cutoffs with a scale-contaminated Gaussian
-# mixture model. Each contrast $c_j$ is independently active with prior probability $\pi_1$
-# (typically $\pi_1 = 0.2$ ) and variance $\kappa^2 \tau^2$ (inflation $\kappa = 10$ ), or inert
-# with probability $1 - \pi_1$ and variance $\tau^2$. Assigning Jeffreys' scale-invariant prior
-# $p(\tau) \propto 1 / \tau$ (equivalent to a uniform prior on $\ln \tau$ ) and integrating out
-# the unknown noise scale $\tau$ numerically yields each contrast's marginal posterior active
-# probability:
+# mixture model. Intuitively, imagine comparing how plausible each observed contrast $c_j$ is
+# under **two competing bell curves** centred at zero:
+#
+# - A **narrow background-noise bell curve** $\mathcal{N}(0, \tau^2)$ with standard deviation
+#   $\tau$ (given prior weight $1 - \pi_1$, typically $0.80$ ), representing routine batch-to-batch
+#   scatter when a factor or interaction is physically inert.
+# - A **wide active-signal bell curve** $\mathcal{N}(0, \kappa^2 \tau^2)$ with standard
+#   deviation $\kappa\tau = 10\tau$ (given prior weight $\pi_1 = 0.20$ ), representing genuine
+#   physical effects whose magnitudes span several multiples of background noise.
+#
+# At any candidate noise level $\tau$, a small contrast near zero lands near the tall peak of
+# the narrow noise bell curve, so noise easily outvotes the flat wide signal curve; conversely,
+# a large contrast lands far out in the tail where the narrow noise bell curve has vanished to
+# almost zero while the wide $10\tau$ signal curve retains substantial density, pushing the
+# active probability toward $1$. Because the true noise level $\tau$ is unknown in an
+# unreplicated experiment, Box and Meyer assign Jeffreys' scale-invariant prior
+# $p(\tau) \propto 1 / \tau$ (a uniform prior on $\ln \tau$ ) and **average that two-curve Bayes
+# ratio over all plausible noise levels** $\tau$, weighting each $\tau$ by the joint marginal
+# likelihood $p(\ln\tau \mid \mathbf{c})$ of the entire $m$ contrast vector:
 #
 # $$
 # P(\text{active}_j \mid \mathbf{c}) = \int_{-\infty}^{\infty} \frac{\pi_1 \kappa^{-1}\phi(c_j / (\kappa\tau))}{(1 - \pi_1)\phi(c_j / \tau) + \pi_1 \kappa^{-1}\phi(c_j / (\kappa\tau))} p(\ln\tau \mid \mathbf{c}) d(\ln\tau) \tag{2.5}
@@ -137,6 +182,13 @@ from engdoe import analysis, factorial as fa, linmod, models, special as sf
 # $$
 # C_p(\mathcal{S}) = \frac{\mathrm{RSS}(\mathcal{S})}{\hat{\sigma}^2} - N + 2(\lvert\mathcal{S}\rvert + 1), \qquad \hat{\sigma}^2 = \frac{N}{4}\mathrm{PSE}^2 \tag{2.6}
 # $$
+#
+# Here $p = \lvert\mathcal{S}\rvert + 1$ is the total parameter count including the intercept.
+# When a candidate model $\mathcal{S}$ omits an active physical effect, $\mathrm{RSS}(\mathcal{S})$
+# stays far above $(N - p)\hat{\sigma}^2$ and inflates $C_p \gg p$; once all active terms are
+# included, $\mathbb{E}[\mathrm{RSS}(\mathcal{S})] \approx (N - p)\sigma^2$, so an unbiased,
+# parsimonious model achieves $C_p \approx p$ (or slightly below $p$ when trimmed noise contrasts
+# happen to fall slightly below $\mathrm{PSE}$ ).
 #
 # | Symbol | Meaning | Units / Domain |
 # | :--- | :--- | :--- |
@@ -283,6 +335,41 @@ print(
     f"R^2_pred = {sel_mf['fit']['r2_pred']:.4f})."
 )
 
+# %% [markdown]
+# #### How to Read This Unreplicated Screening Table
+#
+# An engineer auditing the six-column output table and model summary above reads the evidence as
+# a coherent whole rather than relying on a single cutoff:
+#
+# - **`Contrast`, `Effect (gal/h)`, and `Lenth t`:** The 15 contrasts are sorted from largest to
+#   smallest magnitude, with `Lenth t` dividing each signed effect by $\mathrm{PSE} = 2.625\text{ gal/h}$
+#   (notice how closely Lenth's trimmed median $\mathrm{PSE} = 2.625\text{ gal/h}$ agrees with
+#   the classical ANOVA effect standard error $2.528\text{ gal/h}$ obtained by pooling the five
+#   3-factor and 4-factor interactions). The top five terms (`A, AC, AD, D, C`) account for
+#   $96.6\text{ \%}$ of the entire 16-batch sum of squares.
+# - **Reconciling `Beyond ME`, `Beyond SME`, and `Box-Meyer P(active)` on Row 5 (`C`):** The
+#   four largest effects (`A, AC, AD, D`, all $\ge 14.625\text{ gal/h}$ ) exceed both the
+#   individual threshold $\mathrm{ME} = 6.748\text{ gal/h}$ and the simultaneous threshold
+#   $\mathrm{SME} = 13.699\text{ gal/h}$, with Box–Meyer active posteriors $\ge 0.988$. Now
+#   examine Formaldehyde concentration `C` ( $+9.875\text{ gal/h}$, `Lenth t = 3.762` ): it is
+#   flagged `Beyond ME = Yes` yet `Beyond SME = No`, while `Box-Meyer P(active) = 0.961` assigns
+#   a $96.1\text{ \%}$ probability that `C` is genuinely active. Why do `SME` and Box–Meyer
+#   diverge here? Because `SME` guards against the worst-case maximum of 15 simultaneous tests
+#   using heavy Student $t_5$ tails ( $t_{\gamma, 5} = 5.22$ ), making it conservative toward
+#   moderate effects when four larger effects are already present. Box–Meyer instead pools
+#   scale information across the ten tightly clustered inert contrasts ( $0.125$ to
+#   $4.125\text{ gal/h}$ ), sees that $+9.875\text{ gal/h}$ sits nearly four noise standard
+#   deviations out, and confirms activity — a conclusion sealed physically by **strong effect
+#   heredity**, because `C` is a parent of the dominant `AC = -18.125 gal/h` interaction.
+# - **Interpreting `Cp = 3.08` and `R^2_pred = 0.9128`:** Selecting `['A', 'C', 'D', 'AC', 'AD']`
+#   fits $p = 6$ parameters (intercept plus 5 effects) with $10$ residual degrees of freedom.
+#   Achieving $C_p = 3.08$ (near and slightly below $p = 6$ because the 10 omitted noise
+#   contrasts happen to average slightly less than $\mathrm{PSE}^2$ ) confirms an unbiased fit
+#   with zero missing physics. Crucially, `R^2_pred = 0.9128` is the **leave-one-out predictive**
+#   $R^2$ computed from PRESS deleted residuals: even when each corner batch is held out in
+#   turn, the 5-term model predicts over $91\text{ \%}$ of filtration-rate variance across the
+#   operating cube.
+
 # %%
 fig, axes = figure(1, 2)
 
@@ -296,10 +383,26 @@ axes[0].axhline(ref_L["me"], color=COLORS["coral"], ls=":", lw=1.1, label=f"ME =
 axes[0].scatter(q_hn[~is_act_hn], abs_hn[~is_act_hn], color=COLORS["cobalt"], s=30, zorder=3, label="Inert contrasts")
 axes[0].scatter(q_hn[is_act_hn], abs_hn[is_act_hn], color=COLORS["crimson"], marker="s", s=36, zorder=4, label="Active contrasts")
 
-offsets_hn = {"C": (-0.24, 0.5), "D": (-0.25, 0.5), "AD": (-0.32, 0.4), "AC": (-0.34, 0.3), "A": (-0.25, -0.9)}
+pts_offsets_hn = {
+    "C": (6, -2, "left"),
+    "D": (6, -2, "left"),
+    "AD": (6, -3, "left"),
+    "AC": (6, -3, "left"),
+    "A": (-7, -2, "right"),
+}
 for qv, av, nm in zip(q_hn[is_act_hn], abs_hn[is_act_hn], [n for n, a in zip(names_hn, is_act_hn) if a]):
-    dx, dy = offsets_hn.get(nm, (-0.22, 0.3))
-    axes[0].text(qv + dx, av + dy, nm, fontsize=8.2, fontweight="bold", color=COLORS["crimson"])
+    ox, oy, ha_align = pts_offsets_hn.get(nm, (6, -2, "left"))
+    axes[0].annotate(
+        nm,
+        xy=(qv, av),
+        xytext=(ox, oy),
+        textcoords="offset points",
+        ha=ha_align,
+        va="center",
+        fontsize=8.2,
+        fontweight="bold",
+        color=COLORS["crimson"],
+    )
 
 axes[0].set_xlabel("Half-normal quantile $q_i^{\\mathrm{HN}}$ (-)")
 axes[0].set_ylabel("Absolute contrast $|c_j|$ (gal/h)")
@@ -323,6 +426,7 @@ axes[1].axvline(-ref_L["sme"], color=COLORS["plum"], ls=":", lw=1.25)
 axes[1].barh(y_pos, c_ord, height=0.66, color=bar_cols, alpha=0.85)
 axes[1].set_yticks(y_pos)
 axes[1].set_yticklabels(nm_ord, fontsize=7.8)
+axes[1].yaxis.set_tick_params(which="minor", left=False, right=False)
 axes[1].set_xlabel("Signed filtration effect $c_j$ (gal/h)")
 axes[1].set_xlim(-24.5, 25.5)
 axes[1].legend(loc="lower right", fontsize=7.6)
@@ -489,7 +593,8 @@ show_figure(fig, "ch02_lenth_power_boxmeyer")
 # $2.5 s_0$ ) makes $\mathrm{PSE}$ an approximately unbiased estimator of $\sigma_{\text{eff}}$
 # under the null model.
 # </details>
-#
+
+# %% [markdown]
 # <details>
 # <summary><strong>Self-Check Question 2: In Montgomery's filtration experiment, Factor B (pressure) is completely inert. What design is obtained by dropping Factor B from the 16-run 2^4 dataset?</strong></summary>
 #
@@ -498,11 +603,12 @@ show_figure(fig, "ch02_lenth_power_boxmeyer")
 # process replicates per corner), unlocking $\nu = 8$ model-independent pure-error degrees of
 # freedom for testing and response prediction.
 # </details>
-#
+
+# %% [markdown]
 # <details>
 # <summary><strong>Self-Check Question 3: In the filtration study, C (+9.88 gal/h) exceeds ME (6.75 gal/h) and has Box-Meyer posterior P = 0.96, yet falls below SME (13.70 gal/h). Should Factor C be retained in the process model?</strong></summary>
 #
-# Yes, unequivocally. Aside from its high Box–Meyer posterior ( $0.962$ ) and pooled-ANOVA
+# Yes, unequivocally. Aside from its high Box–Meyer posterior ( $0.961$ ) and pooled-ANOVA
 # significance ( $p < 0.004$ ), Factor `C` participates in the second-largest effect in the entire
 # experiment: the `AC` interaction ( $-18.13\text{ gal/h}$ ), which *does* exceed $\mathrm{SME}$.
 # By strong effect heredity, any parent main effect of a confirmed two-factor interaction must

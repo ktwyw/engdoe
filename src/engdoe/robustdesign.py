@@ -158,6 +158,21 @@ def response_model(
     r["kc"], r["kn"] = kc, kn
     r["control_names"], r["noise_names"] = c_names, z_names
     r["control_interactions"] = use_cc
+    idx = 0
+    r["b0"] = float(r["coef"][idx])
+    idx += 1
+    r["b_control"] = r["coef"][idx : idx + kc].copy()
+    idx += kc
+    B_cc = np.zeros((kc, kc), dtype=float)
+    if use_cc:
+        for i in range(kc):
+            for j in range(i + 1, kc):
+                B_cc[i, j] = B_cc[j, i] = 0.5 * float(r["coef"][idx])
+                idx += 1
+    r["B_control"] = B_cc
+    r["gamma_noise"] = r["coef"][idx : idx + kn].copy()
+    idx += kn
+    r["Delta_cn"] = r["coef"][idx : idx + kc * kn].reshape(kc, kn).copy()
     return r
 
 
@@ -166,20 +181,24 @@ def transmitted_variance(r: dict, x_control, sigma_noise=1.0) -> dict:
     standard deviations `sigma_noise`: Var(y | x) = sum_j (dy/dz_j)^2 sigma_{z_j}^2 + sigma_eps^2."""
     x = np.asarray(x_control, float)
     kc, kn = r["kc"], r["kn"]
-    c_names = r.get("control_names", [f"x{i + 1}" for i in range(kc)])
-    z_names = r.get("noise_names", [f"z{j + 1}" for j in range(kn)])
     sig = np.broadcast_to(np.asarray(sigma_noise, float), (kn,))
-    coef = dict(zip(r["names"], r["coef"]))
-    mean = coef["I"] + sum(coef[c_names[i]] * x[i] for i in range(kc))
-    if r.get("control_interactions", True):
-        mean += sum(
-            coef.get(f"{c_names[i]}{c_names[j]}", 0.0) * x[i] * x[j]
-            for i in range(kc)
-            for j in range(i + 1, kc)
+    if "Delta_cn" in r:
+        mean = r["b0"] + float(r["b_control"] @ x) + float(x @ r["B_control"] @ x)
+        slopes = r["gamma_noise"] + r["Delta_cn"].T @ x
+    else:
+        c_names = r.get("control_names", [f"x{i + 1}" for i in range(kc)])
+        z_names = r.get("noise_names", [f"z{j + 1}" for j in range(kn)])
+        coef = dict(zip(r["names"], r["coef"]))
+        mean = coef["I"] + sum(coef[c_names[i]] * x[i] for i in range(kc))
+        if r.get("control_interactions", True):
+            mean += sum(
+                coef.get(f"{c_names[i]}{c_names[j]}", 0.0) * x[i] * x[j]
+                for i in range(kc)
+                for j in range(i + 1, kc)
+            )
+        slopes = np.array(
+            [coef[z_names[j]] + sum(coef[f"{c_names[i]}{z_names[j]}"] * x[i] for i in range(kc)) for j in range(kn)]
         )
-    slopes = np.array(
-        [coef[z_names[j]] + sum(coef[f"{c_names[i]}{z_names[j]}"] * x[i] for i in range(kc)) for j in range(kn)]
-    )
     var = float(np.sum((slopes * sig) ** 2)) + (r["s2"] if r["df_resid"] > 0 else 0.0)
     return {"mean": float(mean), "variance": var, "noise_slopes": slopes}
 

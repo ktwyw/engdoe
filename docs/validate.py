@@ -1332,11 +1332,12 @@ check(
     1,
 )
 cm = pd.read_csv(datasets.path("coating_mixture.csv"), comment="#")
+cm_sums = cm[["resin", "solvent", "pigment"]].sum(axis=1).to_numpy()
 check(
     S,
-    "coating_mixture: documented blend-7 weighing slip sums to 0.98",
+    "coating_mixture: blend 7 sums to 0.980 while all 11 clean blends close exactly to 1.000",
     "documented diagnostic fault",
-    int(np.sum(np.abs(cm[["resin", "solvent", "pigment"]].sum(axis=1) - 1) > 0.01)),
+    int(np.isclose(cm_sums[6], 0.980, atol=1e-12) and np.allclose(np.delete(cm_sums, 6), 1.000, atol=1e-12)),
     1,
 )
 check(
@@ -1383,6 +1384,12 @@ def _render_markdown() -> str:
         "and Warnock discrepancy).",
         "",
         f"**{passed} / {len(RESULTS)} checks pass.**",
+        "",
+        "## How to Read the Columns Below",
+        "",
+        "- **Direct numerical comparisons** (for example, `21.625` vs `21.625` or `80.212` vs `80.212`): `engdoe` prints the quantity computed by the pure-NumPy routine alongside the independent analytical, textbook, `scipy.stats`, or `statsmodels` reference value.",
+        "- **Residual-norm checks** (`Expected = 0`, `engdoe` around `0` to `1e-13`): `engdoe` prints the worst-case $L_\\infty$ discrepancy $\\max \\lvert \\text{actual} - \\text{exact} \\rvert$ across an entire matrix or curve (such as $\\lVert \\mathbf{M}^\\top\\mathbf{M} - N\\mathbf{I} \\rVert_\\infty$), confirming agreement to 64-bit IEEE floating-point precision.",
+        "- **Boolean structural invariants** (`engdoe = 1`, `Expected = 1`): `1` indicates `True` for discrete set, rank, resolution, or inequality checks (for example, exact generator cosets, monotone variance hierarchies, or strict bound compliance across all rows).",
         "",
     ]
     for section in dict.fromkeys(r_[0] for r_ in RESULTS):

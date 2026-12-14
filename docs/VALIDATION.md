@@ -9,6 +9,12 @@ and Warnock discrepancy).
 
 **206 / 206 checks pass.**
 
+## How to Read the Columns Below
+
+- **Direct numerical comparisons** (for example, `21.625` vs `21.625` or `80.212` vs `80.212`): `engdoe` prints the quantity computed by the pure-NumPy routine alongside the independent analytical, textbook, `scipy.stats`, or `statsmodels` reference value.
+- **Residual-norm checks** (`Expected = 0`, `engdoe` around `0` to `1e-13`): `engdoe` prints the worst-case $L_\infty$ discrepancy $\max \lvert \text{actual} - \text{exact} \rvert$ across an entire matrix or curve (such as $\lVert \mathbf{M}^\top\mathbf{M} - N\mathbf{I} \rVert_\infty$), confirming agreement to 64-bit IEEE floating-point precision.
+- **Boolean structural invariants** (`engdoe = 1`, `Expected = 1`): `1` indicates `True` for discrete set, rank, resolution, or inequality checks (for example, exact generator cosets, monotone variance hierarchies, or strict bound compliance across all rows).
+
 
 ## Special functions
 
@@ -281,7 +287,7 @@ and Warnock discrepancy).
 | screening_2k7_3 design: Resolution IV with AD aliased in a 2FI chain | defining subgroup construction | 1 | 1 | pass |
 | viscosity_ccd: canonical analysis identifies a saddle surface | synthetic generator truth | 1 | 1 | pass |
 | viscosity_ccd: quadratic lack-of-fit not significant (p > 0.05) | synthetic generator truth | 1 | 1 | pass |
-| coating_mixture: documented blend-7 weighing slip sums to 0.98 | documented diagnostic fault | 1 | 1 | pass |
+| coating_mixture: blend 7 sums to 0.980 while all 11 clean blends close exactly to 1.000 | documented diagnostic fault | 1 | 1 | pass |
 | coating_mixture: blends lie within feasible component bounds (allowing 0.02 slip on solvent) | synthetic generator truth | 1 | 1 | pass |
 | simulator_lhs: 30 runs with exact 1-D LHS stratification across all 5 inputs | McKay, Beckman & Conover (1979) | 1 | 1 | pass |
 | simulator_lhs: inert input x5 has small sample correlation with y (abs(r) < 0.3) | synthetic generator truth | 1 | 1 | pass |

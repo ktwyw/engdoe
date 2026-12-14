@@ -377,7 +377,9 @@ def table(a: dict) -> str:
         t = a["tests"].get(k)
         ft = f"{t['F']:>10.3f}{t['p']:>10.4f}" if t else " " * 20
         ems = a["expected_ms"].get(k, "") if "expected_ms" in a else ""
-        lines.append(f"{k:<10}{a['df'][k]:>5}{a['ss'][k]:>14.5g}{a['ms'].get(k, float('nan')):>14.5g}{ft}   {ems}")
+        ms_val = a["ms"].get(k, float("nan"))
+        ms_str = f"{ms_val:>14.5g}" if math.isfinite(ms_val) else " " * 14
+        lines.append(f"{k:<10}{a['df'][k]:>5}{a['ss'][k]:>14.5g}{ms_str}{ft}   {ems}")
     if "total" in a["ss"]:
         lines.append(f"{'total':<10}{a['df']['total']:>5}{a['ss']['total']:>14.5g}")
     return "\n".join(lines)

@@ -1,20 +1,39 @@
 # %% [markdown]
 # # 12 · Worked Solutions — Random and Mixed Effects ANOVA
 #
-# Companion worked solutions for [Chapter 12](../notebooks/12_random_and_mixed_effects_anova.ipynb). Each solution derives the governing Expected Mean Square or likelihood equations, verifies them via NumPy assertions, and interprets the engineering consequences.
+# Companion self-study worked solutions for [Chapter 12](../notebooks/12_random_and_mixed_effects_anova.ipynb). Each exercise moves from engineering context and step-by-step Expected Mean Square or likelihood derivations to annotated NumPy verification, printed-output walkthroughs, and visual checks.
 
 # %% [markdown]
 # ## Exercise 1 — [Verify] Method-of-Moments Variance Components versus Balanced REML
 #
-# ### Mathematical Derivation
+# ### Problem Goal and Engineering Strategy
 #
-# For a balanced one-way random-effects layout ( $a$ lots, $n$ observations per lot, $N = an$ ), orthogonal Helmert contrasts decouple the $(N - 1)$ zero-mean error-contrast subspace into $(a - 1)$ between-lot contrasts with eigenvalue $\lambda_1 = \sigma^2 + n\sigma_\tau^2$ and $a(n - 1)$ within-lot contrasts with eigenvalue $\lambda_2 = \sigma^2$. Up to an additive constant, the exact Restricted Maximum Likelihood (REML) log-likelihood is
+# Modern mixed-model libraries estimate variance components by **Restricted Maximum Likelihood (REML)**, whereas classical engineering Gage and lot studies compute closed-form **ANOVA method-of-moments (MoM)** estimates truncated at zero: $\hat{\sigma} _\tau^2 = \max[0, (MS_A - MS_E)/n]$. Our goal is to understand gently *what* REML actually maximizes using error contrasts, prove by elementary calculus why balanced one-way REML and truncated ANOVA MoM produce the exact same number on every single dataset, and verify that exact agreement across $150$ simulated lot audits.
 #
-# $$
-# \ell_{\text{REML}}(\sigma_\tau^2, \sigma^2) = -\frac{a - 1}{2}\ln(\sigma^2 + n\sigma_\tau^2) - \frac{a(n - 1)}{2}\ln\sigma^2 - \frac{SS_A}{2(\sigma^2 + n\sigma_\tau^2)} - \frac{SS_E}{2\sigma^2}.
-# $$
+# ### Step-by-Step Mathematical Derivation
 #
-# Differentiating unrestrictedly with respect to $\lambda_1$ and $\lambda_2$ gives the unique stationary point $\hat{\lambda} _1 = SS_A / (a - 1) = MS_A$ and $\hat{\lambda} _2 = SS_E / [a(n - 1)] = MS_E$. Whenever $MS_A \ge MS_E$, $\hat{\sigma} _\tau^2 = (MS_A - MS_E)/n \ge 0$ lies inside the feasible cone $\sigma_\tau^2 \ge 0$. Whenever $MS_A < MS_E$, $\partial \ell_{\text{REML}} / \partial \sigma_\tau^2 < 0$ across all $\sigma_\tau^2 \ge 0$, pushing the constrained maximum onto the boundary $\hat{\sigma}_{\tau,\text{REML}}^2 = 0$ (with pooled $\hat{\sigma} _{\text{REML}}^2 = (SS_A + SS_E)/(N - 1)$ ). Thus $\hat{\sigma} _{\tau,\text{REML}}^2 = \max\left(0, (MS_A - MS_E)/n\right)$ matches the truncated ANOVA estimator identically on every balanced sample, whereas unbalanced group sizes $n_i$ break eigenvalue decoupling and cause REML and method of moments to diverge.
+# 1. **What is a Helmert error contrast?** In the balanced one-way random model $y_{ij} = \mu + \tau_i + \varepsilon_{ij}$ ( $i = 1, \dots, a$ lots; $j = 1, \dots, n$ repeats; $N = an$ ), ordinary maximum likelihood estimates $\mu$, $\sigma_\tau^2$, and $\sigma^2$ jointly, which biases $\sigma_\tau^2$ downward because it forgets that $1$ degree of freedom was spent estimating $\hat{\mu} = \bar{y}_{\cdot\cdot}$. REML eliminates $\mu$ *before* writing the likelihood by projecting $\mathbf{y} \in \mathbb{R}^N$ onto $N - 1$ mutually orthogonal unit vectors $\mathbf{k}_m$ satisfying $\mathbf{k} _m^{\top}\mathbf{1} _N = 0$ (*error contrasts*—weighted differences whose coefficients sum to zero, so $\mathbf{k} _m^{\top}(\mu\mathbf{1} _N) = 0$ cancels $\mu$ identically).
+#
+# 2. **Decoupling into within-lot and between-lot eigenvalues:** Orthogonal **Helmert contrasts** build those $N - 1$ unit vectors in two clean blocks:
+#    - **Within-lot contrasts** ( $a(n - 1)$ vectors): differences among repeats *inside* the same lot $i$ (e.g., $(y_{i1} - y_{i2})/\sqrt{2}$ ). Here $\tau_i - \tau_i = 0$ cancels the lot offset too, leaving independent Gaussian variables of variance $\lambda_2 = \sigma^2$ whose squared lengths sum to $SS_E$.
+#    - **Between-lot contrasts** ( $a - 1$ vectors): orthogonal differences among the lot averages $\bar{y}_{i\cdot}$. Each unit contrast has variance $\lambda_1 = \sigma^2 + n\sigma_\tau^2$, and their squared lengths sum to $SS_A$.
+#
+# 3. **Solving the REML stationary equations:** Because the $N - 1$ Helmert contrasts are mutually independent zero-mean Gaussians, their exact joint log-likelihood (up to an additive constant) separates into two scalar terms in $(\lambda_1, \lambda_2)$:
+#
+#    $$
+#    \ell_{\text{REML}}(\lambda_1, \lambda_2) = -\frac{a - 1}{2}\ln\lambda_1 - \frac{a(n - 1)}{2}\ln\lambda_2 - \frac{SS_A}{2\lambda_1} - \frac{SS_E}{2\lambda_2}, \qquad \lambda_1 = \sigma^2 + n\sigma_\tau^2 \ge \lambda_2 = \sigma^2 > 0.
+#    $$
+#
+#    Differentiating with respect to $\lambda_1$ and $\lambda_2$ locates the unrestricted peak:
+#
+#    $$
+#    \frac{\partial \ell_{\text{REML}}}{\partial \lambda_1} = -\frac{a - 1}{2\lambda_1} + \frac{SS_A}{2\lambda_1^2} = 0  \Longrightarrow  \hat{\lambda}_1 = \frac{SS_A}{a - 1} = MS_A, \qquad \frac{\partial \ell_{\text{REML}}}{\partial \lambda_2} = 0  \Longrightarrow  \hat{\lambda}_2 = \frac{SS_E}{a(n - 1)} = MS_E.
+#    $$
+#
+#    - **Case 1 (between-lot MS at least within-lot MS):** When $MS_A \ge MS_E$, the stationary point satisfies $\hat{\lambda} _1 \ge \hat{\lambda} _2$, giving $\hat{\sigma} _{\tau,\text{REML}}^2 = (\hat{\lambda} _1 - \hat{\lambda} _2)/n = (MS_A - MS_E)/n \ge 0$.
+#    - **Case 2 (between-lot MS smaller than within-lot MS):** When $MS_A < MS_E$, for every physical $\sigma_\tau^2 \ge 0$ we have $\lambda_1 \ge \lambda_2$; along this feasible cone $\partial \ell_{\text{REML}} / \partial \sigma_\tau^2 = \frac{n}{2\lambda_1^2}(MS_A - \lambda_1) < 0$ whenever $\lambda_1 > MS_A$, pushing the constrained maximum strictly onto the boundary $\hat{\sigma}_{\tau,\text{REML}}^2 = 0$ (where $\lambda_1 = \lambda_2$ pools $\hat{\sigma} _{\text{REML}}^2 = (SS_A + SS_E)/(N - 1)$ ).
+#
+#    Combining both cases proves $\hat{\sigma} _{\tau,\text{REML}}^2 = \max[0, (MS_A - MS_E)/n]$ identically on every balanced sample.
 
 # %%
 from scipy.optimize import minimize_scalar
@@ -65,20 +84,32 @@ print(f"150 balanced trials: mean sigma_tau^2 MoM = {mom_arr.mean():.4f}, REML =
 print(f"Max |MoM - REML| = {max_diff:.2e} | Boundary-truncated trials (MS_A < MS_E): {int(np.sum(truncated_flags))}/150")
 
 # %% [markdown]
-# **Physical Interpretation:** For balanced Gage and batch studies, closed-form ANOVA method of moments (`anova.one_way(..., random_effects=True)`) delivers the exact REML lot variance component in microseconds without iterative optimization. Iterative REML becomes essential only when lost samples make lot sizes $n_i$ unequal.
+# ### Walkthrough of Printed Results and Engineering Interpretation
+#
+# Across all $150$ simulated experiments, numerical REML maximization and closed-form truncated ANOVA method of moments agree to `Max |MoM - REML| < 1e-6`, including the boundary trials where random sampling produced $MS_A < MS_E$ and both estimators returned `0.0000`. Notice also that the 150-trial sample average sits slightly above or near the true $\sigma_\tau^2 = 1.50$: truncating negative fluctuations at zero prevents unphysical negative variances while introducing a mild positive boundary bias when $a$ is small. Iterative REML becomes distinct from ANOVA MoM only when missing measurements make lot sizes $n_i$ unbalanced, breaking the clean two-eigenvalue Helmert decoupling.
 
 # %% [markdown]
 # ## Exercise 2 — [Diagnose] Restricted versus Unrestricted Mixed-Model Tests of Random Factor B
 #
-# ### Mathematical Derivation
+# ### Problem Goal and Engineering Strategy
 #
-# Under the **unrestricted** two-way mixed model, cell interactions $(\tau\beta) _{ij} \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, \sigma_{\tau\beta}^2)$ are drawn independently without forcing $\sum_{i=1}^a (\tau\beta) _{ij} = 0$ within each random lot $j$. Averaging over the $a$ levels of $A$ leaves a non-vanishing residual interaction shift $\overline{(\tau\beta)} _{\cdot j} \sim \mathcal{N}(0, \sigma_{\tau\beta}^2 / a)$ inside lot mean $\bar{y}_{\cdot j \cdot}$, changing the Expected Mean Square of $B$ to
+# Different statistical software packages report two different $F$ ratios for the *random* main effect $B$ in a two-way mixed model ( $A$ fixed, $B$ random): `engdoe` (following Cornfield & Tukey's *restricted* model) tests $F_{\text{rest}} = MS_B / MS_E$, whereas SAS `PROC GLM` / `MIXED` (under the *unrestricted* model) tests $F_{\text{unrest}} = MS_B / MS_{AB}$. Here we derive why that discrepancy occurs and simulate $500$ datasets generated under unrestricted i.i.d. interactions with zero true lot main effect ( $\sigma_\beta = 0$ ) to watch `F_rest` reject falsely over $90\%$ of the time while `F_unrest` holds the nominal $5\%$ level.
+#
+# ### Step-by-Step Mathematical Derivation
+#
+# Under the **unrestricted** mixed model, cell interaction shocks $(\tau\beta) _{ij} \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, \sigma_{\tau\beta}^2)$ are drawn independently in all $ab$ cells *without* imposing $\sum_{i=1}^a (\tau\beta) _{ij} = 0$ inside each lot $j$. When we average across the $a$ fixed temperatures to form lot $j$'s sample mean,
 #
 # $$
-# \mathbb{E}_{\text{unrest}}[MS_B] = \sigma^2 + n\sigma_{\tau\beta}^2 + an\sigma_\beta^2.
+# \bar{y}_{\cdot j \cdot} = \mu + \beta_j + \overline{(\tau\beta)}_{\cdot j} + \bar{\varepsilon}_{\cdot j \cdot}, \qquad \overline{(\tau\beta)}_{\cdot j} = \frac{1}{a}\sum_{i=1}^{a}(\tau\beta)_{ij} \sim \mathcal{N}\left(0, \frac{\sigma_{\tau\beta}^2}{a}\right).
 # $$
 #
-# Consequently, when physical interactions do not sum to zero across the fixed treatments, testing $H_0 : \sigma_\beta^2 = 0$ via the restricted denominator $F_{\text{rest}} = MS_B / MS_E$ compares $\sigma^2 + n\sigma_{\tau\beta}^2$ against $\sigma^2$, causing false rejections of $\sigma_\beta^2 = 0$, whereas $F_{\text{unrest}} = MS_B / MS_{AB}$ cancels $\sigma^2 + n\sigma_{\tau\beta}^2$ cleanly.
+# Because $\overline{(\tau\beta)}_{\cdot j}$ no longer vanishes, $\operatorname{Var}(\bar{y} _{\cdot j \cdot}) = \sigma_\beta^2 + \frac{\sigma_{\tau\beta}^2}{a} + \frac{\sigma^2}{an}$. Multiplying by $an$ gives the unrestricted Expected Mean Square of random factor $B$:
+#
+# $$
+# \mathbb{E}_{\text{unrest}}[MS_B] = \sigma^2 + n\sigma_{\tau\beta}^2 + an\sigma_\beta^2, \qquad \mathbb{E}_{\text{unrest}}[MS_{AB}] = \sigma^2 + n\sigma_{\tau\beta}^2.
+# $$
+#
+# When $\sigma_\beta^2 = 0$ and $\sigma_{\tau\beta} = 2.0, \sigma = 1.0, n = 3$, we have $\mathbb{E}[MS_B] = 1 + 3(4) = 13.0$ while $\mathbb{E}[MS_E] = 1.0$. Consequently, $F_{\text{rest}} = MS_B / MS_E$ hovers near $13$ against critical threshold $F_{0.95; 4, 30} = 2.69$, whereas $F_{\text{unrest}} = MS_B / MS_{AB}$ divides two independent estimators of $13.0$ and follows an exact central $F_{4, 8}$ distribution.
 
 # %%
 a_m, b_m, n_m = 3, 5, 3
@@ -89,7 +120,7 @@ rej_rest = rej_unrest = 0
 n_sim2 = 500
 for k in range(n_sim2):
     gk = R(5000 + k)
-    # sigma_beta = 0 (no main effect of B), unrestricted i.i.d. interaction sd = 2.0, error sd = 1.0
+    # sigma_beta = 0 (no abstract main effect of B), unrestricted i.i.d. interaction sd = 2.0, error sd = 1.0
     ab_unrest = gk.normal(0.0, 2.0, size=(a_m, b_m))
     y_u = 20.0 + np.array([-3.0, 0.0, 3.0])[A_m] + ab_unrest[A_m, B_m] + gk.normal(0.0, 1.0, size=len(A_m))
     tw = an.two_way(y_u, A_m, B_m, model="mixed")
@@ -108,29 +139,39 @@ assert rate_unrest <= 8.0
 print(f"Null sigma_B^2 = 0 under unrestricted interactions: F_rest (MS_B/MS_E) rejects {rate_rest:.1f}%, F_unrest (MS_B/MS_AB) rejects {rate_unrest:.1f}%")
 
 # %% [markdown]
-# **Physical Interpretation:** Whether $\sum_{i=1}^a (\tau\beta) _{ij} = 0$ holds is a physical modeling question: if $\beta_j$ is *defined* as Lot $j$'s average performance across the three specified plant cure temperatures, then deviations around that three-temperature average sum to zero by construction (the Cornfield-Tukey restricted model) and $\sigma_\beta^2$ represents variation of that three-temperature lot average. Only if one separates an abstract baseline lot shift from independent cell perturbations does the unrestricted model apply.
+# ### Walkthrough of Printed Results and Engineering Interpretation
+#
+# Look at the stark contrast in the simulation readout: **`F_rest` rejects `90.8%` of trials versus `F_unrest` rejecting `5.4%`** (right at the nominal $5.0\%$ level). Does this mean `F_rest` is "wrong"? No—the two statistics test *different physical definitions* of a lot main effect. Under the unrestricted generator above, even though we set the baseline lot parameter $\beta_j \equiv 0$, averaging three nonzero i.i.d. cell shocks $(\tau\beta) _{1j}, (\tau\beta) _{2j}, (\tau\beta) _{3j}$ gave each lot a genuinely nonzero three-temperature average performance $\overline{(\tau\beta)} _{\cdot j} \neq 0$. `F_rest` tests whether *a lot's average across these three plant temperatures* differs from lot to lot (which is true here, hence $90.8\%$ power), whereas `F_unrest` tests whether an *extra lot-wide baseline variance component* exists above and beyond cell-by-cell erratic interaction (which is zero here, hence $5.4\%$ ). Most importantly, for the *fixed process setpoint* $A$, both models yield the exact same denominator $MS_{AB}$.
 
 # %% [markdown]
 # ## Exercise 3 — [Extend] Three-Factor Gauge R&R and Positive Quasi-F Satterthwaite Synthesis
 #
-# ### Mathematical Derivation
+# ### Problem Goal and Engineering Strategy
 #
-# In a balanced $a \times b \times c$ all-random Gauge R&R study with $n$ replicates per cell ( $N = abcn$ ), the Expected Mean Squares for main effect $A$ and its interacting strata are
+# In a balanced $3 \times 3 \times 3$ three-factor random metrology (Gauge R&R) study ( $A =$ parts, $B =$ operators, $C =$ gauges, $n = 2$ repeat readings/cell, $N = 54$, response in $\mu\text{m}$ ), no single mean square serves as an exact error denominator for testing $H_0 : \sigma_A^2 = 0$. We compare the classical subtractive Satterthwaite denominator $M_{\text{sub}} = MS_{AB} + MS_{AC} - MS_{ABC}$ against the strictly positive Hudson-Krutchkoff quasi $F$ ratio $F^{\ast} = (MS_A + MS_{ABC}) / (MS_{AB} + MS_{AC})$ across $400$ null simulations where three-way interaction $\sigma_{ABC} = 1.2\text{ }\mu\text{m}$ is strong.
+#
+# ### Step-by-Step Mathematical Derivation
+#
+# Applying Chapter 12's three-step EMS recipe to an all-random $a \times b \times c$ factorial with $n$ replicates gives:
 #
 # $$
 # \begin{aligned}
 # \mathbb{E}[MS_A] &= \sigma^2 + n\sigma_{ABC}^2 + cn\sigma_{AB}^2 + bn\sigma_{AC}^2 + bcn\sigma_A^2, \\
-# \mathbb{E}[MS_{AB}] &= \sigma^2 + n\sigma_{ABC}^2 + cn\sigma_{AB}^2, \qquad \mathbb{E}[MS_{AC}] = \sigma^2 + n\sigma_{ABC}^2 + bn\sigma_{AC}^2, \qquad \mathbb{E}[MS_{ABC}] = \sigma^2 + n\sigma_{ABC}^2.
+# \mathbb{E}[MS_{AB}] &= \sigma^2 + n\sigma_{ABC}^2 + cn\sigma_{AB}^2, \\
+# \mathbb{E}[MS_{AC}] &= \sigma^2 + n\sigma_{ABC}^2 + bn\sigma_{AC}^2, \\
+# \mathbb{E}[MS_{ABC}] &= \sigma^2 + n\sigma_{ABC}^2.
 # \end{aligned}
 # $$
 #
-# Under $H_0 : \sigma_A^2 = 0$, the subtractive denominator $M_{\text{sub}} = MS_{AB} + MS_{AC} - MS_{ABC}$ satisfies $\mathbb{E}[M_{\text{sub}}] = \mathbb{E}[MS_A]$, but whenever $\sigma_{ABC}^2$ is appreciable relative to $\sigma_{AB}^2$ and $\sigma_{AC}^2$, sampling variability can drive $M_{\text{sub}} \le 0$. Rearranging the equality $\mathbb{E}[MS_A] + \mathbb{E}[MS_{ABC}] = \mathbb{E}[MS_{AB}] + \mathbb{E}[MS_{AC}]$ under $H_0$ motivates the Hudson-Krutchkoff positive quasi $F$ statistic
+# 1. **Why subtractive synthesis fails:** Adding $\mathbb{E}[MS_{AB}] + \mathbb{E}[MS_{AC}]$ double-counts $\sigma^2 + n\sigma_{ABC}^2$, so subtracting $\mathbb{E}[MS_{ABC}]$ yields $\mathbb{E}[M_{\text{sub}}] = \sigma^2 + n\sigma_{ABC}^2 + cn\sigma_{AB}^2 + bn\sigma_{AC}^2$, matching $\mathbb{E}[MS_A]$ under $H_0 : \sigma_A^2 = 0$. However, when $\sigma_{ABC}^2$ is large, an upward chi-square fluctuation in $MS_{ABC}$ combined with downward fluctuations in $MS_{AB}$ and $MS_{AC}$ drives $M_{\text{sub}} \le 0$, where variance and degrees of freedom become undefined.
 #
-# $$
-# F^{\ast} = \frac{M_{\text{num}}}{M_{\text{den}}} = \frac{MS_A + MS_{ABC}}{MS_{AB} + MS_{AC}},
-# $$
+# 2. **Positive quasi-F algebraic rearrangement:** Instead of subtracting $MS_{ABC}$ on the denominator side, add $\mathbb{E}[MS_{ABC}]$ to $\mathbb{E}[MS_A]$ on the numerator side:
 #
-# where *both* $M_{\text{num}}$ and $M_{\text{den}}$ use strictly positive weights $[+1, +1]$, guaranteeing positivity and stable Satterthwaite degrees of freedom $(\hat{\nu} _{\text{num}}, \hat{\nu} _{\text{den}})$ on every realization.
+#    $$
+#    \mathbb{E}[MS_A + MS_{ABC}] = \underbrace{2\sigma^2 + 2n\sigma_{ABC}^2 + cn\sigma_{AB}^2 + bn\sigma_{AC}^2}_{\mathbb{E}[MS_{AB} + MS_{AC}]} + bcn\sigma_A^2.
+#    $$
+#
+#    Under $H_0 : \sigma_A^2 = 0$, numerator $M_{\text{num}} = MS_A + MS_{ABC}$ and denominator $M_{\text{den}} = MS_{AB} + MS_{AC}$ share identical expectations, and **both** use strictly positive weights $[+1, +1]$ on independent chi-square mean squares. Applying `anova.satterthwaite` separately to $M_{\text{num}}$ (yielding $\hat{\nu}_{\text{num}}$ ) and $M_{\text{den}}$ (yielding $\hat{\nu}_{\text{den}}$ ) guarantees $F^{\ast} = M_{\text{num}} / M_{\text{den}} > 0$ and bounded, high-stability degrees of freedom on $100\%$ of datasets.
 
 # %%
 def three_way_ms(Y4: np.ndarray) -> dict:
@@ -214,25 +255,26 @@ assert sub_nonpos >= 8
 assert 2.0 <= rate_pos <= 8.0
 
 fig, axes = figure(1, 2)
+leg_kw = {"frameon": True, "facecolor": "white", "framealpha": 0.92, "edgecolor": "#cccccc"}
 
 # Panel (a): Exact identity of balanced REML vs ANOVA method of moments across 150 trials (Exercise 1)
 axes[0].scatter(mom_arr, reml_arr, s=28, color=COLORS["cobalt"], alpha=0.75, edgecolor="none", label="150 simulated experiments")
 lim_hi = float(max(mom_arr.max(), reml_arr.max()) * 1.06)
 axes[0].plot([0.0, lim_hi], [0.0, lim_hi], ls="--", lw=1.2, color=COLORS["crimson"], label="Exact 1:1 identity line")
-axes[0].set_xlabel("ANOVA method-of-moments sigma_tau^2 (-)")
-axes[0].set_ylabel("Exact balanced REML sigma_tau^2 (-)")
+axes[0].set_xlabel(r"ANOVA method-of-moments $\hat{\sigma}_{\tau}^2$ (-)")
+axes[0].set_ylabel(r"Exact balanced REML $\hat{\sigma}_{\tau}^2$ (-)")
 axes[0].set_xlim(-0.15, lim_hi)
 axes[0].set_ylim(-0.15, lim_hi)
-axes[0].legend(loc="upper left")
+axes[0].legend(loc="upper left", **leg_kw)
 panel_label(axes[0], "(a)", "Balanced MoM vs REML agreement")
 
 # Panel (b): Subtractive denominator distribution showing M_sub <= 0 breakdowns vs positive quasi-F stability
-axes[1].hist(m_sub_list, bins=24, color=COLORS["cerulean"], edgecolor="white", lw=0.7, label="M_sub = MS_AB + MS_AC - MS_ABC")
-axes[1].axvline(0.0, color=COLORS["carmine"], ls="--", lw=1.5, label=f"Invalid M_sub <= 0 ({sub_nonpos}/{n_trials3} trials)")
-axes[1].set_xlabel("Synthesized denominator M_sub (um^2)")
+axes[1].hist(m_sub_list, bins=24, color=COLORS["cerulean"], edgecolor="white", lw=0.7, label=r"$M_{\mathrm{sub}} = MS_{AB} + MS_{AC} - MS_{ABC}$")
+axes[1].axvline(0.0, color=COLORS["carmine"], ls="--", lw=1.5, label=rf"Invalid $M_{{\mathrm{{sub}}}} \leq 0$ ({sub_nonpos}/{n_trials3} trials)")
+axes[1].set_xlabel(r"Synthesized denominator $M_{\mathrm{sub}}$ ($\mu$m$^2$)")
 axes[1].set_ylabel("Simulation count (-)")
-axes[1].set_ylim(0.0, 54.0)
-axes[1].legend(loc="upper right")
+axes[1].set_ylim(0.0, 56.0)
+axes[1].legend(loc="upper right", **leg_kw)
 panel_label(axes[1], "(b)", "Subtractive Satterthwaite breakdown")
 
 show_figure(fig, "sol12_reml_and_satterthwaite")
@@ -241,10 +283,9 @@ print(f"Subtractive Satterthwaite non-positive failures: {sub_nonpos}/{n_trials3
 print(f"Positive quasi-F Type I rejection rate under H0 : {rate_pos:.2f}% (nominal 5.00%)")
 
 # %% [markdown]
-# ### How to Read the Verification Figure
+# ### Walkthrough of Printed Results and Verification Figure Guide
 #
-# - **Panel (a)** plots numerical Restricted Maximum Likelihood estimates $\hat{\sigma}_{\tau,\text{REML}}^2$ against closed-form ANOVA method-of-moments estimates $\max[0, (MS_A - MS_E)/n]$ across $150$ simulated balanced one-way lot studies ( $a = 6, n = 4$ ). Every marker falls directly on the dashed crimson $1:1$ identity line, including the boundary trials stacked at $(0, 0)$ where sampling variation yielded $MS_A < MS_E$.
-# - **Panel (b)** shows the empirical sampling distribution of the subtractive Satterthwaite denominator $M_{\text{sub}} = MS_{AB} + MS_{AC} - MS_{ABC}$ ( $\mu\text{m}^2$ ) across $400$ three-factor Gauge R&R realizations with strong three-way interaction ( $\sigma_{ABC} = 1.2\text{ }\mu\text{m}$ ). Bars to the left of the dashed carmine zero line represent invalid non-positive denominators where subtractive Satterthwaite testing breaks down completely.
-
-# %% [markdown]
-# **Physical Interpretation:** Panel (a) confirms visually that every single balanced one-way experiment falls on the $1:1$ diagonal between closed-form ANOVA method of moments and REML, including the cluster pinned at $(0, 0)$ whenever $MS_A < MS_E$. Panel (b) demonstrates why three-factor Gauge R&R software prefers the positive quasi-F ratio $(MS_A + MS_{ABC})/(MS_{AB} + MS_{AC})$: when three-way part-operator-gauge interaction $\sigma_{ABC}$ is large, the subtractive formula $MS_{AB} + MS_{AC} - MS_{ABC}$ crosses below zero in several percent of studies, whereas positive synthesis succeeds on $100\%$ of trials with well-calibrated $5\%$ false-positive control.
+# In our $400$ simulated Gauge R&R studies with strong part-by-operator-by-gauge interaction ( $\sigma_{ABC} = 1.2\text{ }\mu\text{m}$ ), the subtractive Satterthwaite denominator $M_{\text{sub}}$ drops below zero and fails outright in several percent of studies, whereas the positive quasi $F$ ratio $(MS_A + MS_{ABC})/(MS_{AB} + MS_{AC})$ executes cleanly on $400 / 400$ trials and holds the empirical Type I error right beside the nominal $5.00\%$ target.
+#
+# - **Panel (a)** plots numerical REML variance estimates $\hat{\sigma}_{\tau,\text{REML}}^2$ against closed-form truncated ANOVA method-of-moments estimates across all $150$ balanced one-way studies from Exercise 1. Every single circle falls directly on the dashed crimson $1:1$ identity line, including the boundary cluster pinned at $(0, 0)$ whenever $MS_A < MS_E$.
+# - **Panel (b)** plots the histogram of $M_{\text{sub}} = MS_{AB} + MS_{AC} - MS_{ABC}$ ( $\mu\text{m}^2$ ) across the $400$ three-way Gauge R&R realizations. Histogram bars lying to the left of the carmine dashed line $M_{\text{sub}} = 0$ mark samples where `anova.satterthwaite(..., weights=[1, 1, -1])` rightfully raises a `ValueError` rather than silently fabricating meaningless negative variance ratios, illustrating why industrial Gauge R&R standards favor positive two-term quasi $F$ synthesis.
